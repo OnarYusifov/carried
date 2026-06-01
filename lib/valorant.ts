@@ -67,7 +67,7 @@ async function henrikGet<T = any>(p: string): Promise<T> {
   });
 }
 
-interface TMatch { id: string; ts: number; seasonId: string; seasonName: string }
+interface TMatch { id: string; ts: number; season: string; seasonName: string }
 
 /**
  * Fetch a tracker.gg page. Cloudflare fingerprints clients: it blocks Node's
@@ -126,7 +126,7 @@ async function harvestTracker(name: string, tag: string, stopBefore: number): Pr
       out.push({
         id: m.attributes.id,
         ts,
-        seasonId: m.attributes.seasonId,
+        season: m.attributes.seasonId,
         seasonName: m.metadata.seasonName ?? "",
       });
     }
@@ -134,6 +134,48 @@ async function harvestTracker(name: string, tag: string, stopBefore: number): Pr
     if (!next) break;
     if (stopBefore && oldest && oldest < stopBefore) break;
     await sleep(400);
+  }
+  const seen = new Set<string>();
+  return out.filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
+}
+
+/**
+ * Fallback match-ID source: Henrik's stored-matches (official API, reachable
+ * from any IP — unlike tracker.gg, which Cloudflare-blocks datacenter IPs).
+ * Less complete than tracker, but it works server-side. Season is the short
+ * code (e.g. "e11a3").
+ */
+async function harvestHenrikStored(
+  name: string,
+  tag: string,
+  region: string,
+  stopBefore: number,
+): Promise<TMatch[]> {
+  const out: TMatch[] = [];
+  for (let page = 1; page <= 30; page++) {
+    let data: any[];
+    try {
+      data = await henrikGet<any[]>(
+        `/v1/stored-matches/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}?mode=competitive&size=100&page=${page}`,
+      );
+    } catch {
+      break;
+    }
+    if (!data || !data.length) break;
+    let oldest = 0;
+    for (const m of data) {
+      const meta = m.meta;
+      const ts = meta?.started_at ? Date.parse(meta.started_at) / 1000 : 0;
+      oldest = ts;
+      out.push({
+        id: meta.id,
+        ts,
+        season: meta?.season?.short ?? "",
+        seasonName: meta?.season?.short ?? "",
+      });
+    }
+    if (data.length < 100) break;
+    if (stopBefore && oldest && oldest < stopBefore) break;
   }
   const seen = new Set<string>();
   return out.filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
@@ -243,14 +285,22 @@ export async function analyzeProfile(
   const puuid = acc.puuid;
   region = region || acc.region;
 
-  step(0, 0, "Fetching match list from tracker.gg…");
+  step(0, 0, "Fetching match list…");
   const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
   const stop = Date.now() / 1000 - lookback * 86400;
-  const tmatches = await harvestTracker(name, tag, stop);
+  // Primary: tracker.gg (complete). Fallback: Henrik stored-matches — works
+  // from datacenter IPs where Cloudflare blocks tracker.gg.
+  let tmatches: TMatch[] = [];
+  try {
+    tmatches = await harvestTracker(name, tag, stop);
+  } catch {
+    step(0, 0, "tracker.gg blocked here — using Henrik match history…");
+    tmatches = await harvestHenrikStored(name, tag, region, stop);
+  }
   if (!tmatches.length) throw new Error("No competitive matches found for that Riot ID.");
-  const seasonId = tmatches[0].seasonId;
+  const season = tmatches[0].season;
   const seasonName = tmatches[0].seasonName;
-  const ids = tmatches.filter((m) => m.seasonId === seasonId).map((m) => m.id);
+  const ids = tmatches.filter((m) => m.season === season).map((m) => m.id);
   const total = ids.length;
 
   const games: Game[] = [];
