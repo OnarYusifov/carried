@@ -249,7 +249,9 @@ function eloToRank(elo: number): [string, number] {
   elo = Math.max(0, Math.round(elo));
   const tier = 3 + Math.floor(elo / 100);
   const rr = elo % 100;
-  if (tier >= 27) return ["Radiant", Math.min(999, elo - 2400)];
+  // Radiant has no sub-tiers — show the full cumulative RR (counted up through
+  // the Immortal range from Immortal 1), e.g. 2484 -> "Radiant 384 RR".
+  if (tier >= 27) return ["Radiant", elo - 2100];
   return [TIERS[tier] ?? `tier${tier}`, rr];
 }
 
