@@ -1,0 +1,12 @@
+node_modules
+.next
+.cache
+.git
+.env.local
+dev.log
+*.log
+*.txt
+*.html
+npm-debug.log*
+.DS_Store
+README.md

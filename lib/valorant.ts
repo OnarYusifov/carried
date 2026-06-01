@@ -1,0 +1,349 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { getCached, setCached } from "./cache";
+import type { AnalysisResult, Bucket, CostGame } from "./types";
+
+const execFileP = promisify(execFile);
+
+const HENRIK_BASE = "https://api.henrikdev.xyz/valorant";
+const KEY = process.env.HENRIK_API_KEY || "";
+const MIN_INTERVAL = 2100; // ms between Henrik calls (30 req/min Standard tier)
+const TRACKER = "https://api.tracker.gg/api/v2/valorant/standard/matches/riot";
+const TRACKER_HEADERS: Record<string, string> = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+  Accept: "application/json",
+  Referer: "https://tracker.gg/",
+};
+
+const TIERS: Record<number, string> = {
+  3: "Iron 1", 4: "Iron 2", 5: "Iron 3", 6: "Bronze 1", 7: "Bronze 2", 8: "Bronze 3",
+  9: "Silver 1", 10: "Silver 2", 11: "Silver 3", 12: "Gold 1", 13: "Gold 2", 14: "Gold 3",
+  15: "Platinum 1", 16: "Platinum 2", 17: "Platinum 3", 18: "Diamond 1", 19: "Diamond 2",
+  20: "Diamond 3", 21: "Ascendant 1", 22: "Ascendant 2", 23: "Ascendant 3",
+  24: "Immortal 1", 25: "Immortal 2", 26: "Immortal 3", 27: "Radiant",
+};
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+class NotFound extends Error {}
+
+// serialize all Henrik calls (single shared key) + enforce min interval
+let chain: Promise<unknown> = Promise.resolve();
+let lastCall = 0;
+function serialize<T>(fn: () => Promise<T>): Promise<T> {
+  const run = chain.then(fn, fn);
+  chain = run.then(() => {}, () => {});
+  return run as Promise<T>;
+}
+
+async function henrikGet<T = any>(p: string): Promise<T> {
+  return serialize(async () => {
+    const wait = MIN_INTERVAL - (Date.now() - lastCall);
+    if (wait > 0) await sleep(wait);
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      lastCall = Date.now();
+      let resp: Response;
+      try {
+        resp = await fetch(`${HENRIK_BASE}${p}`, { headers: { Authorization: KEY } });
+      } catch {
+        await sleep(2000 * attempt);
+        continue;
+      }
+      if (resp.status === 200) return (await resp.json()).data as T;
+      if (resp.status === 429) {
+        await sleep(5500);
+        continue;
+      }
+      if (resp.status === 404 || resp.status === 400) throw new NotFound(p);
+      if (resp.status >= 500) {
+        await sleep(2000 * attempt);
+        continue;
+      }
+      throw new Error(`Henrik ${resp.status} for ${p}`);
+    }
+    throw new Error(`Henrik failed after retries: ${p}`);
+  });
+}
+
+interface TMatch { id: string; ts: number; seasonId: string; seasonName: string }
+
+/**
+ * Fetch a tracker.gg page. Cloudflare fingerprints clients: it blocks Node's
+ * native fetch (403) but lets system `curl` through. So we try fetch first,
+ * then fall back to spawning curl.
+ *
+ * PROD NOTE: on serverless (no curl, datacenter IP) both can be blocked. For a
+ * public deploy use a TLS-impersonating client (curl-impersonate) or a scraping
+ * proxy — or fall back to Henrik's stored-matches (less complete).
+ */
+async function fetchTrackerPage(url: string): Promise<any | null> {
+  try {
+    const r = await fetch(url, { headers: TRACKER_HEADERS });
+    if (r.ok) return (await r.json())?.data ?? null;
+  } catch {
+    /* fall through to curl */
+  }
+  try {
+    const args = [
+      "-s", "--max-time", "30",
+      "-H", `User-Agent: ${TRACKER_HEADERS["User-Agent"]}`,
+      "-H", "Accept: application/json",
+      "-H", "Referer: https://tracker.gg/",
+      url,
+    ];
+    const { stdout } = await execFileP("curl", args, { maxBuffer: 32 * 1024 * 1024 });
+    return JSON.parse(stdout)?.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function harvestTracker(name: string, tag: string, stopBefore: number): Promise<TMatch[]> {
+  const handle = encodeURIComponent(`${name}#${tag}`);
+  const out: TMatch[] = [];
+  let next: number | undefined;
+  for (let page = 0; page < 60; page++) {
+    const url = new URL(`${TRACKER}/${handle}`);
+    url.searchParams.set("type", "competitive");
+    if (next) url.searchParams.set("next", String(next));
+    let body: any = null;
+    for (let attempt = 1; attempt <= 3 && !body; attempt++) {
+      body = await fetchTrackerPage(url.toString());
+      if (!body) await sleep(1200 * attempt);
+    }
+    if (!body) {
+      if (out.length) break;
+      throw new Error("tracker.gg unreachable (Cloudflare blocked both fetch and curl).");
+    }
+    const matches = body?.matches ?? [];
+    if (!matches.length) break;
+    let oldest = 0;
+    for (const m of matches) {
+      const ts = Date.parse(m.metadata.timestamp) / 1000;
+      oldest = ts;
+      out.push({
+        id: m.attributes.id,
+        ts,
+        seasonId: m.attributes.seasonId,
+        seasonName: m.metadata.seasonName ?? "",
+      });
+    }
+    next = body?.metadata?.next;
+    if (!next) break;
+    if (stopBefore && oldest && oldest < stopBefore) break;
+    await sleep(400);
+  }
+  const seen = new Set<string>();
+  return out.filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
+}
+
+async function getMatch(id: string): Promise<any> {
+  const cached = await getCached(id);
+  if (cached) return cached;
+  const data = await henrikGet(`/v2/match/${id}`);
+  await setCached(id, data);
+  return data;
+}
+
+function hsPct(s: any): number {
+  const t = (s.headshots || 0) + (s.bodyshots || 0) + (s.legshots || 0);
+  return t ? r1((s.headshots / t) * 100) : 0;
+}
+
+interface Game {
+  match_id: string; started: number; date: string; map: string; result: "Win" | "Loss";
+  score: string; agent: string; acs: number; acs_vs_team: number; kda: string;
+  deaths: number; hs: number; bucket: Bucket;
+}
+
+function parseMatch(data: any, puuid: string): Game | null {
+  const md = data.metadata;
+  const rounds = md.rounds_played || 0;
+  const players = data.players.all_players as any[];
+  const me = players.find((p) => p.puuid === puuid);
+  if (!me || !rounds) return null;
+
+  const myTeam: string = me.team;
+  const opp = myTeam === "Red" ? "Blue" : "Red";
+  const teams = data.teams;
+  const won = !!teams[myTeam.toLowerCase()].has_won;
+  const myR = teams[myTeam.toLowerCase()].rounds_won;
+  const oppR = teams[opp.toLowerCase()].rounds_won;
+
+  const acs = (p: any) => p.stats.score / rounds;
+  const mates = players.filter((p) => p.team === myTeam && p.puuid !== puuid);
+  const myAcs = r1(acs(me));
+  const teamAvg = mates.length ? r1(mates.reduce((s, t) => s + acs(t), 0) / mates.length) : 0;
+  const above = myAcs > teamAvg;
+
+  let bucket: Bucket;
+  if (won && !above) bucket = "got_carried";
+  else if (!won && above) bucket = "dragged";
+  else if (won && above) bucket = "carried";
+  else bucket = "costed";
+
+  const s = me.stats;
+  const started = md.game_start || 0;
+  return {
+    match_id: md.matchid,
+    started,
+    date: started ? new Date(started * 1000).toISOString().slice(0, 16).replace("T", " ") : "",
+    map: md.map || "",
+    result: won ? "Win" : "Loss",
+    score: `${myR}-${oppR}`,
+    agent: me.character,
+    acs: myAcs,
+    acs_vs_team: r1(myAcs - teamAvg),
+    kda: `${s.kills}/${s.deaths}/${s.assists}`,
+    deaths: s.deaths,
+    hs: hsPct(s),
+    bucket,
+  };
+}
+
+function eloToRank(elo: number): [string, number] {
+  elo = Math.max(0, Math.round(elo));
+  const tier = 3 + Math.floor(elo / 100);
+  const rr = elo % 100;
+  if (tier >= 27) return ["Radiant", Math.min(999, elo - 2400)];
+  return [TIERS[tier] ?? `tier${tier}`, rr];
+}
+
+function verdictFor(g: Game): { kd: number; dpr: number; verdict: string } {
+  const [k, d] = g.kda.split("/").map(Number);
+  const [mr, opp] = g.score.split("-").map(Number);
+  const rounds = mr + opp || 1;
+  const dpr = r1(d / rounds);
+  const kd = Math.round((k / Math.max(1, d)) * 100) / 100;
+  let verdict: string;
+  if (dpr >= 0.8) verdict = "Traded yourself out too early — play for the next round, not the highlight.";
+  else if (kd < 0.8 && g.hs >= 25) verdict = "Aim was there but you died in bad spots — positioning, not aim.";
+  else verdict = "Flat game across the board — reset and refocus.";
+  return { kd, dpr, verdict };
+}
+
+export type Progress = (done: number, total: number, msg: string) => void;
+
+export async function analyzeProfile(
+  riot: string,
+  region?: string,
+  onProgress?: Progress,
+): Promise<AnalysisResult> {
+  if (!KEY) throw new Error("HENRIK_API_KEY not configured on the server.");
+  const [name, tag] = riot.split("#");
+  if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
+  const step = (d: number, t: number, m: string) => onProgress?.(d, t, m);
+
+  step(0, 0, "Looking up account…");
+  const acc = await henrikGet<{ puuid: string; region: string }>(
+    `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
+  );
+  const puuid = acc.puuid;
+  region = region || acc.region;
+
+  step(0, 0, "Fetching match list from tracker.gg…");
+  const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
+  const stop = Date.now() / 1000 - lookback * 86400;
+  const tmatches = await harvestTracker(name, tag, stop);
+  if (!tmatches.length) throw new Error("No competitive matches found for that Riot ID.");
+  const seasonId = tmatches[0].seasonId;
+  const seasonName = tmatches[0].seasonName;
+  const ids = tmatches.filter((m) => m.seasonId === seasonId).map((m) => m.id);
+  const total = ids.length;
+
+  const games: Game[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    step(i + 1, total, `Analyzing game ${i + 1}/${total}…`);
+    try {
+      const data = await getMatch(ids[i]);
+      const g = parseMatch(data, puuid);
+      if (g) games.push(g);
+    } catch {
+      /* skip unfetchable match */
+    }
+  }
+  if (!games.length) throw new Error("Could not parse any matches (they may be too old to fetch).");
+
+  step(total, total, "Computing your splits…");
+  let mmr: any[] = [];
+  try {
+    mmr = (await henrikGet<any[]>(`/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)) || [];
+  } catch {
+    mmr = [];
+  }
+  const rrById = new Map<string, number>(mmr.map((e) => [e.match_id, e.mmr_change_to_last_game]));
+  const winsRR = mmr.filter((e) => e.mmr_change_to_last_game > 0).map((e) => e.mmr_change_to_last_game);
+  const lossRR = mmr.filter((e) => e.mmr_change_to_last_game < 0).map((e) => e.mmr_change_to_last_game);
+  const avgWin = winsRR.length ? r1(winsRR.reduce((a, b) => a + b, 0) / winsRR.length) : 20;
+  const avgLoss = lossRR.length ? r1(lossRR.reduce((a, b) => a + b, 0) / lossRR.length) : -20;
+  const cur = mmr[0] || {};
+  const curElo = cur.elo || 0;
+  const curRank = cur.currenttierpatched || "Unranked";
+  const curRR = cur.ranking_in_tier || 0;
+  const card = cur.images?.small ?? null;
+
+  const n = games.length;
+  const wins = games.filter((g) => g.result === "Win").length;
+  const losses = n - wins;
+  const count = (b: Bucket) => games.filter((g) => g.bucket === b).length;
+  const carried = count("carried");
+  const got_carried = count("got_carried");
+  const dragged = count("dragged");
+  const costed = count("costed");
+  const hands = carried + costed;
+  const pc = (x: number) => (n ? r1((x / n) * 100) : 0);
+
+  const costRaw = games.filter((g) => g.bucket === "costed");
+  const swing = costRaw.reduce((s, g) => s + (avgWin - (rrById.get(g.match_id) ?? avgLoss)), 0);
+  const [simName, simRR] = eloToRank(curElo + swing);
+  const simWins = wins + costed;
+  const breakEven = Math.round((Math.abs(avgLoss) / (avgWin + Math.abs(avgLoss))) * 100) || 50;
+
+  const cost_games: CostGame[] = costRaw
+    .sort((a, b) => b.started - a.started)
+    .map((g) => {
+      const v = verdictFor(g);
+      return {
+        date: g.date, map: g.map, agent: g.agent, score: g.score, acs: g.acs,
+        kda: g.kda, kd: v.kd, hs: g.hs, deaths: g.deaths, dpr: v.dpr,
+        acs_vs_team: g.acs_vs_team, rr: rrById.get(g.match_id) ?? null, verdict: v.verdict,
+      };
+    });
+
+  return {
+    riot: `${name}#${tag}`,
+    region,
+    season: seasonName,
+    rank: { name: curRank, rr: curRR, elo: curElo, card },
+    totals: { games: n, wins, losses, winrate: pc(wins) },
+    buckets: {
+      carried: { n: carried, pct: pc(carried) },
+      got_carried: { n: got_carried, pct: pc(got_carried) },
+      dragged: { n: dragged, pct: pc(dragged) },
+      costed: { n: costed, pct: pc(costed) },
+    },
+    wins_split: {
+      carried, got_carried,
+      carried_pct: wins ? Math.round((carried / wins) * 100) : 0,
+      got_carried_pct: wins ? Math.round((got_carried / wins) * 100) : 0,
+    },
+    losses_split: {
+      costed, dragged,
+      costed_pct: losses ? Math.round((costed / losses) * 100) : 0,
+      dragged_pct: losses ? Math.round((dragged / losses) * 100) : 0,
+    },
+    controllable: { games: hands, won: carried, lost: costed, winrate: hands ? Math.round((carried / hands) * 100) : 0 },
+    rr_economy: { win: avgWin, loss: avgLoss, break_even: breakEven },
+    sim: {
+      record: `${simWins}W-${n - simWins}L`,
+      winrate: n ? Math.round((simWins / n) * 100) : 0,
+      rr_swing: Math.round(swing),
+      from_rank: `${curRank} (${curRR} RR)`,
+      to_rank: `${simName} (${simRR} RR)`,
+      to_rank_name: simName,
+    },
+    cost_games,
+  };
+}

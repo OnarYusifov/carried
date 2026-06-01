@@ -1,65 +1,187 @@
-import Image from "next/image";
+"use client";
+
+import { useRef, useState } from "react";
+import type { AnalysisResult, ProgressEvent } from "@/lib/types";
+import Donut from "@/components/Donut";
+import WinLossSplit from "@/components/WinLossSplit";
+import RankSim from "@/components/RankSim";
+import CostGames from "@/components/CostGames";
+
+type Phase = "idle" | "loading" | "done" | "error";
+const REGIONS = ["auto", "eu", "na", "ap", "kr", "latam", "br"];
 
 export default function Home() {
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [riot, setRiot] = useState("");
+  const [region, setRegion] = useState("auto");
+  const [progress, setProgress] = useState({ done: 0, total: 0, msg: "" });
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [error, setError] = useState("");
+  const esRef = useRef<EventSource | null>(null);
+  const finished = useRef(false);
+
+  function start(e: React.FormEvent) {
+    e.preventDefault();
+    const id = riot.trim();
+    if (!id.includes("#")) {
+      setError("Enter your Riot ID as Name#Tag (e.g. yunar#leman).");
+      setPhase("error");
+      return;
+    }
+    esRef.current?.close();
+    finished.current = false;
+    setError("");
+    setResult(null);
+    setProgress({ done: 0, total: 0, msg: "Starting…" });
+    setPhase("loading");
+
+    const q = new URLSearchParams({ riot: id });
+    if (region !== "auto") q.set("region", region);
+    const es = new EventSource(`/api/analyze?${q.toString()}`);
+    esRef.current = es;
+
+    es.onmessage = (ev) => {
+      const data = JSON.parse(ev.data) as ProgressEvent;
+      if (data.type === "progress") setProgress({ done: data.done, total: data.total, msg: data.msg });
+      else if (data.type === "result") {
+        finished.current = true;
+        setResult(data.result);
+        setPhase("done");
+        es.close();
+      } else if (data.type === "error") {
+        finished.current = true;
+        setError(data.message);
+        setPhase("error");
+        es.close();
+      }
+    };
+    es.onerror = () => {
+      if (!finished.current) {
+        setError("Connection lost. The analysis may have timed out — try again.");
+        setPhase("error");
+      }
+      es.close();
+    };
+  }
+
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="mx-auto w-full max-w-5xl px-4 py-10 md:py-16">
+      <header className="text-center">
+        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight">
+          <span className="glow-text">Carried</span>
+          <span className="text-white/40"> or </span>
+          <span className="glow-text">Got Carried</span>
+        </h1>
+        <p className="mt-3 text-white/55 max-w-xl mx-auto">
+          Paste your Valorant Riot ID. We scan your current Act and tell you what % of games you
+          <span className="text-emerald-300"> carried</span>,
+          <span className="text-sky-300"> got carried</span>, or
+          <span className="text-rose-300"> costed</span> — and the rank you&apos;d hit if you won the games you control.
+        </p>
+      </header>
+
+      <form onSubmit={start} className="mt-8 panel p-4 flex flex-col sm:flex-row gap-3">
+        <input
+          value={riot}
+          onChange={(e) => setRiot(e.target.value)}
+          placeholder="Name#Tag"
+          className="flex-1 bg-black/30 rounded-xl px-4 py-3 text-lg border border-white/10 focus:border-sky-400/60 transition"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+        <select
+          value={region}
+          onChange={(e) => setRegion(e.target.value)}
+          className="bg-black/30 rounded-xl px-4 py-3 border border-white/10 text-white/80"
+        >
+          {REGIONS.map((r) => (
+            <option key={r} value={r} className="bg-[#0b0c12]">
+              {r.toUpperCase()}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          disabled={phase === "loading"}
+          className="rounded-xl px-6 py-3 font-bold text-black bg-gradient-to-r from-emerald-300 via-sky-300 to-rose-300 hover:opacity-90 disabled:opacity-50 transition"
+        >
+          {phase === "loading" ? "Analyzing…" : "Analyze"}
+        </button>
+      </form>
+      {phase === "idle" && (
+        <button
+          onClick={() => setRiot("yunar#leman")}
+          className="mt-3 mx-auto block text-xs text-white/40 hover:text-white/70"
+        >
+          try an example → yunar#leman
+        </button>
+      )}
+
+      {phase === "loading" && (
+        <section className="mt-8 panel p-8 text-center">
+          <div className="mx-auto h-16 w-16 rounded-full border-2 border-sky-400/30 pulse-ring" />
+          <p className="mt-5 text-lg">{progress.msg}</p>
+          {progress.total > 0 && (
+            <>
+              <div className="mt-4 h-2 w-full max-w-md mx-auto overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-300 to-sky-300 transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-white/40">
+                {progress.done}/{progress.total} games
+              </p>
+            </>
+          )}
+          <p className="mt-4 text-xs text-white/30 max-w-sm mx-auto">
+            First-time profiles are slow (free API = 30 calls/min). Already-seen matches are cached and instant.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </section>
+      )}
+
+      {phase === "error" && (
+        <section className="mt-8 panel p-6 text-center border-rose-500/30">
+          <p className="text-rose-300">{error}</p>
+        </section>
+      )}
+
+      {phase === "done" && result && (
+        <section className="mt-10 space-y-6">
+          <div className="panel p-6 flex items-center gap-4">
+            {result.rank.card && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={result.rank.card} alt={result.rank.name} className="h-14 w-14" />
+            )}
+            <div>
+              <div className="text-2xl font-bold">{result.riot}</div>
+              <div className="text-white/50 text-sm">
+                {result.rank.name} · {result.rank.rr} RR · {result.season} · {result.region.toUpperCase()}
+              </div>
+            </div>
+            <div className="ml-auto text-right">
+              <div className="text-3xl font-extrabold">{result.totals.winrate}%</div>
+              <div className="text-white/45 text-sm">
+                {result.totals.wins}W · {result.totals.losses}L
+              </div>
+            </div>
+          </div>
+
+          <Donut result={result} />
+          <WinLossSplit result={result} />
+          <RankSim result={result} />
+          <CostGames result={result} />
+
+          <p className="text-center text-xs text-white/30 pt-2">
+            Buckets compare your Average Combat Score to your teammates&apos; each game. Data: tracker.gg (match list)
+            + HenrikDev (match detail). Current Act only.
+          </p>
+        </section>
+      )}
+
+      <footer className="mt-16 text-center text-xs text-white/25">
+        Carried or Got Carried · not affiliated with Riot Games
+      </footer>
+    </main>
   );
 }
