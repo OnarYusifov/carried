@@ -43,12 +43,20 @@ export interface AnalysisResult {
   controllable: { games: number; won: number; lost: number; winrate: number };
   rr_economy: { win: number; loss: number; break_even: number };
   sim: {
-    record: string;
-    winrate: number;
-    rr_swing: number;
-    from_rank: string;
-    to_rank: string;
-    to_rank_name: string;
+    rr_left: number; // RR cost of all your costed games (backward, static)
+    per_game_swing: number; // ~ avgWin + |avgLoss|
+    realistic: {
+      flips: number; // ~ half your thrown games
+      rr: number;
+      from: string;
+      to: string;
+      to_name: string;
+    };
+    ceiling: {
+      record: string; // if you won ALL controllable losses
+      winrate: number;
+      to: string;
+    };
   };
   cost_games: CostGame[];
 }

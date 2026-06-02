@@ -348,10 +348,17 @@ export async function analyzeProfile(
   const pc = (x: number) => (n ? r1((x / n) * 100) : 0);
 
   const costRaw = games.filter((g) => g.bucket === "costed");
-  const swing = costRaw.reduce((s, g) => s + (avgWin - (rrById.get(g.match_id) ?? avgLoss)), 0);
-  const [simName, simRR] = eloToRank(curElo + swing);
-  const simWins = wins + costed;
+  // backward, static: total RR these costed games cost you (vs having won them)
+  const rrLeft = Math.round(costRaw.reduce((s, g) => s + (avgWin - (rrById.get(g.match_id) ?? avgLoss)), 0));
+  const perGameSwing = Math.round((avgWin + Math.abs(avgLoss)) * 10) / 10;
   const breakEven = Math.round((Math.abs(avgLoss) / (avgWin + Math.abs(avgLoss))) * 100) || 50;
+  // realistic forward projection: fix HALF your thrown games (you improve, not perfection)
+  const realisticFlips = Math.round(costed / 2);
+  const realisticRR = Math.round(realisticFlips * perGameSwing);
+  const [realToName, realToRR] = eloToRank(curElo + realisticRR);
+  // absolute ceiling: win ALL controllable losses (clearly labelled as the max)
+  const ceilingWins = wins + costed;
+  const [ceilName, ceilRR] = eloToRank(curElo + rrLeft);
 
   const cost_games: CostGame[] = costRaw
     .sort((a, b) => b.started - a.started)
@@ -389,12 +396,20 @@ export async function analyzeProfile(
     controllable: { games: hands, won: carried, lost: costed, winrate: hands ? Math.round((carried / hands) * 100) : 0 },
     rr_economy: { win: avgWin, loss: avgLoss, break_even: breakEven },
     sim: {
-      record: `${simWins}W-${n - simWins}L`,
-      winrate: n ? Math.round((simWins / n) * 100) : 0,
-      rr_swing: Math.round(swing),
-      from_rank: `${curRank} (${curRR} RR)`,
-      to_rank: `${simName} (${simRR} RR)`,
-      to_rank_name: simName,
+      rr_left: rrLeft,
+      per_game_swing: perGameSwing,
+      realistic: {
+        flips: realisticFlips,
+        rr: realisticRR,
+        from: `${curRank} (${curRR} RR)`,
+        to: `${realToName} (${realToRR} RR)`,
+        to_name: realToName,
+      },
+      ceiling: {
+        record: `${ceilingWins}W-${n - ceilingWins}L`,
+        winrate: n ? Math.round((ceilingWins / n) * 100) : 0,
+        to: `${ceilName} (${ceilRR} RR)`,
+      },
     },
     cost_games,
   };
