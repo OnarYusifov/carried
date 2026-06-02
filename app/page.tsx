@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { toPng } from "html-to-image";
 import type { AnalysisResult, ProgressEvent } from "@/lib/types";
 import Donut from "@/components/Donut";
 import WinLossSplit from "@/components/WinLossSplit";
@@ -19,6 +20,28 @@ export default function Home() {
   const [error, setError] = useState("");
   const esRef = useRef<EventSource | null>(null);
   const finished = useRef(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  async function download() {
+    if (!resultsRef.current || !result) return;
+    setDownloading(true);
+    try {
+      const dataUrl = await toPng(resultsRef.current, {
+        pixelRatio: 2,
+        cacheBust: true,
+        filter: (n) => !(n instanceof HTMLElement && n.dataset?.noexport === "true"),
+      });
+      const a = document.createElement("a");
+      a.download = `carried-${result.riot.replace("#", "-")}.png`;
+      a.href = dataUrl;
+      a.click();
+    } catch (e) {
+      console.error("image export failed", e);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   function start(e: React.FormEvent) {
     e.preventDefault();
@@ -148,34 +171,68 @@ export default function Home() {
 
       {phase === "done" && result && (
         <section className="mt-10 space-y-6">
-          <div className="panel p-6 flex items-center gap-4">
-            {result.rank.card && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={result.rank.card} alt={result.rank.name} className="h-14 w-14" />
-            )}
-            <div>
-              <div className="text-2xl font-bold">{result.riot}</div>
-              <div className="text-white/50 text-sm">
-                {result.rank.name} · {result.rank.rr} RR · {result.season} · {result.region.toUpperCase()}
+          <div className="flex justify-end" data-noexport="true">
+            <button
+              onClick={download}
+              disabled={downloading}
+              className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-semibold hover:bg-white/[0.09] disabled:opacity-50 transition"
+            >
+              {downloading ? "Rendering…" : "⬇  Download image"}
+            </button>
+          </div>
+
+          <div
+            ref={resultsRef}
+            className="space-y-6 rounded-3xl p-5 sm:p-7"
+            style={{
+              background:
+                "radial-gradient(55rem 28rem at 50% -10%, rgba(56,189,248,0.10), transparent 60%), #14161f",
+            }}
+          >
+            <div className="panel p-6 flex items-center gap-4">
+              {result.rank.card && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={`/api/img?u=${encodeURIComponent(result.rank.card)}`}
+                  alt={result.rank.name}
+                  className="h-14 w-14"
+                />
+              )}
+              <div>
+                <div className="text-2xl font-bold">{result.riot}</div>
+                <div className="text-white/50 text-sm">
+                  {result.rank.name} · {result.rank.rr} RR · {result.season} · {result.region.toUpperCase()}
+                </div>
+              </div>
+              <div className="ml-auto text-right">
+                <div className="text-3xl font-extrabold">{result.totals.winrate}%</div>
+                <div className="text-white/45 text-sm">
+                  {result.totals.wins}W · {result.totals.losses}L
+                </div>
               </div>
             </div>
-            <div className="ml-auto text-right">
-              <div className="text-3xl font-extrabold">{result.totals.winrate}%</div>
-              <div className="text-white/45 text-sm">
-                {result.totals.wins}W · {result.totals.losses}L
-              </div>
+
+            <Donut result={result} />
+            <WinLossSplit result={result} />
+            <RankSim result={result} />
+
+            <div className="flex items-center justify-center gap-2 pt-1 text-sm">
+              <span className="font-bold">
+                <span className="text-emerald-300">Carried</span>
+                <span className="text-white/40"> or </span>
+                <span className="text-sky-300">Got Carried</span>
+              </span>
+              <span className="text-white/35">· carried.trayb.az</span>
             </div>
           </div>
 
-          <Donut result={result} />
-          <WinLossSplit result={result} />
-          <RankSim result={result} />
-          <CostGames result={result} />
-
-          <p className="text-center text-xs text-white/30 pt-2">
-            Buckets compare your Average Combat Score to your teammates&apos; each game. Data: tracker.gg (match list)
-            + HenrikDev (match detail). Current Act only.
-          </p>
+          <div data-noexport="true" className="space-y-6">
+            <CostGames result={result} />
+            <p className="text-center text-xs text-white/30 pt-2">
+              Buckets compare your Average Combat Score to your teammates&apos; each game. Data: HenrikDev API +
+              tracker.gg · Current Act only.
+            </p>
+          </div>
         </section>
       )}
 
