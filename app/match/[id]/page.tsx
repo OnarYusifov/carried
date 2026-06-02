@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { BUCKET_BY_KEY } from "@/lib/colors";
 import type { MatchDetail, MatchPlayer } from "@/lib/types";
@@ -23,8 +22,14 @@ export default function MatchPage() {
 function MatchInner() {
   const params = useParams<{ id: string }>();
   const sp = useSearchParams();
+  const router = useRouter();
   const riot = sp.get("riot") || "";
   const region = sp.get("region") || "";
+
+  function goBack() {
+    if (typeof window !== "undefined" && window.history.length > 1) router.back();
+    else router.push("/");
+  }
 
   const [data, setData] = useState<MatchDetail | null>(null);
   const [error, setError] = useState("");
@@ -45,7 +50,7 @@ function MatchInner() {
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8 md:py-12">
-      <Link href="/" className="text-sm text-white/45 hover:text-white/80">← back to profile</Link>
+      <button onClick={goBack} className="text-sm text-white/45 hover:text-white/80">← back to profile</button>
 
       {error && (
         <div className="mt-6 panel p-6 text-center border-rose-500/30 text-rose-300">{error}</div>

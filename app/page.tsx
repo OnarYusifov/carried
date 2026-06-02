@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import type { AnalysisResult, ProgressEvent } from "@/lib/types";
 import Donut from "@/components/Donut";
@@ -24,6 +24,24 @@ export default function Home() {
   const finished = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+
+  // restore the last analyzed profile when returning from a match page
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("carried:last");
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved?.result) {
+        setRiot(saved.riot || "");
+        setRegion(saved.region || "auto");
+        setResult(saved.result as AnalysisResult);
+        setPhase("done");
+        finished.current = true;
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   async function download() {
     if (!resultsRef.current || !result) return;
@@ -73,6 +91,14 @@ export default function Home() {
         setResult(data.result);
         setPhase("done");
         es.close();
+        try {
+          sessionStorage.setItem(
+            "carried:last",
+            JSON.stringify({ riot: id, region, result: data.result }),
+          );
+        } catch {
+          /* sessionStorage may be unavailable */
+        }
       } else if (data.type === "error") {
         finished.current = true;
         setError(data.message);
