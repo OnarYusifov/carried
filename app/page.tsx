@@ -7,6 +7,8 @@ import Donut from "@/components/Donut";
 import WinLossSplit from "@/components/WinLossSplit";
 import RankSim from "@/components/RankSim";
 import CostGames from "@/components/CostGames";
+import EloChart from "@/components/EloChart";
+import MatchHistory from "@/components/MatchHistory";
 
 type Phase = "idle" | "loading" | "done" | "error";
 const REGIONS = ["auto", "eu", "na", "ap", "kr", "latam", "br"];
@@ -227,10 +229,12 @@ export default function Home() {
           </div>
 
           <div data-noexport="true" className="space-y-6">
+            <EloChart series={result.elo_series} />
+            <MatchHistory result={result} />
             <CostGames result={result} />
             <p className="text-center text-xs text-white/30 pt-2">
               Buckets compare your Average Combat Score to your teammates&apos; each game. Data: HenrikDev API +
-              tracker.gg · Current Act only.
+              tracker.gg · Current Act only. Click any match for the full scoreboard.
             </p>
           </div>
         </section>

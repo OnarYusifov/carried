@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getCached, setCached } from "./cache";
-import type { AnalysisResult, Bucket, CostGame } from "./types";
+import type { AnalysisResult, Bucket, CostGame, EloPoint, GameRow, MatchDetail, MatchPlayer } from "./types";
 
 const execFileP = promisify(execFile);
 
@@ -371,6 +371,32 @@ export async function analyzeProfile(
       };
     });
 
+  // full match history (newest-first) for the career list
+  const games_list: GameRow[] = [...games]
+    .sort((a, b) => b.started - a.started)
+    .map((g) => {
+      const [k, d] = g.kda.split("/").map(Number);
+      return {
+        id: g.match_id, ts: g.started, date: g.date, map: g.map, agent: g.agent,
+        result: g.result, score: g.score, acs: g.acs, kda: g.kda,
+        kd: Math.round((k / Math.max(1, d)) * 100) / 100, hs: g.hs, bucket: g.bucket,
+        rr: rrById.get(g.match_id) ?? null,
+      };
+    });
+
+  // RR/elo trajectory from mmr-history, oldest -> newest for the chart
+  const elo_series: EloPoint[] = [...mmr]
+    .filter((e) => typeof e.elo === "number")
+    .reverse()
+    .map((e) => ({
+      ts: e.date_raw ?? 0,
+      date: e.date ?? "",
+      elo: e.elo,
+      rr_change: e.mmr_change_to_last_game ?? 0,
+      rank: e.currenttierpatched ?? "",
+      match_id: e.match_id ?? "",
+    }));
+
   return {
     riot: `${name}#${tag}`,
     region,
@@ -412,5 +438,84 @@ export async function analyzeProfile(
       },
     },
     cost_games,
+    games: games_list,
+    elo_series,
+  };
+}
+
+// --------------------------------------------------------------------------- //
+// Single-match detail (for /match/[id])
+// --------------------------------------------------------------------------- //
+function partyLabels(players: any[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const p of players) counts.set(p.party_id, (counts.get(p.party_id) || 0) + 1);
+  const labels = new Map<string, string>();
+  let n = 0;
+  for (const p of players) {
+    const pid = p.party_id;
+    if ((counts.get(pid) || 0) >= 2 && !labels.has(pid)) {
+      labels.set(pid, String.fromCharCode(65 + n));
+      n++;
+    }
+  }
+  return labels;
+}
+
+export async function getMatchDetail(id: string, riot: string, region?: string): Promise<MatchDetail> {
+  const [name, tag] = riot.split("#");
+  if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
+  const acc = await henrikGet<{ puuid: string; region: string }>(
+    `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
+  );
+  const puuid = acc.puuid;
+
+  const data = await getMatch(id);
+  const md = data.metadata;
+  const rounds = md.rounds_played || 0;
+  const players = data.players.all_players as any[];
+  const me = players.find((p) => p.puuid === puuid) || null;
+  const myTeam: string = me?.team ?? "Red";
+  const teams = data.teams;
+  const redR = teams?.red?.rounds_won ?? 0;
+  const blueR = teams?.blue?.rounds_won ?? 0;
+  const myR = myTeam === "Red" ? redR : blueR;
+  const oppR = myTeam === "Red" ? blueR : redR;
+  const won = !!teams?.[myTeam.toLowerCase()]?.has_won;
+  const result: "Win" | "Loss" | "Draw" = redR === blueR ? "Draw" : won ? "Win" : "Loss";
+
+  const acs = (p: any) => (rounds ? p.stats.score / rounds : 0);
+  const mates = players.filter((p) => p.team === myTeam && p.puuid !== puuid);
+  const myAcs = me ? r1(acs(me)) : 0;
+  const teamAvg = mates.length ? mates.reduce((s, t) => s + acs(t), 0) / mates.length : 0;
+  const above = myAcs > teamAvg;
+  let bucket: Bucket;
+  if (won && !above) bucket = "got_carried";
+  else if (!won && above) bucket = "dragged";
+  else if (won && above) bucket = "carried";
+  else bucket = "costed";
+
+  const labels = partyLabels(players);
+  const toPlayer = (p: any): MatchPlayer => {
+    const s = p.stats;
+    return {
+      name: p.name, tag: p.tag, team: p.team,
+      side: p.team === myTeam ? "Ally" : "Enemy",
+      is_me: p.puuid === puuid,
+      agent: p.character, rank: p.currenttier_patched || "",
+      acs: r1(acs(p)), kills: s.kills, deaths: s.deaths, assists: s.assists,
+      kd: Math.round((s.kills / Math.max(1, s.deaths)) * 100) / 100,
+      hs: hsPct(s), party_label: labels.get(p.party_id) || "-",
+    };
+  };
+  const ordered = players
+    .map(toPlayer)
+    .sort((a, b) => (a.side === b.side ? b.acs - a.acs : a.side === "Ally" ? -1 : 1));
+
+  return {
+    id: md.matchid, map: md.map || "", mode: md.mode || "Competitive",
+    date: md.game_start ? new Date(md.game_start * 1000).toISOString().slice(0, 16).replace("T", " ") : "",
+    rounds, score: `${myR}-${oppR}`, result, bucket, my_team: myTeam,
+    red_rounds: redR, blue_rounds: blueR,
+    players: ordered, me: me ? toPlayer(me) : null,
   };
 }

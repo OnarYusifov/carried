@@ -59,6 +59,66 @@ export interface AnalysisResult {
     };
   };
   cost_games: CostGame[];
+  games: GameRow[];
+  elo_series: EloPoint[];
+}
+
+export interface GameRow {
+  id: string;
+  ts: number;
+  date: string;
+  map: string;
+  agent: string;
+  result: "Win" | "Loss" | "Draw";
+  score: string;
+  acs: number;
+  kda: string;
+  kd: number;
+  hs: number;
+  bucket: Bucket;
+  rr: number | null;
+}
+
+export interface EloPoint {
+  ts: number;
+  date: string;
+  elo: number;
+  rr_change: number;
+  rank: string;
+  match_id: string;
+}
+
+export interface MatchPlayer {
+  name: string;
+  tag: string;
+  team: string;
+  side: "Ally" | "Enemy";
+  is_me: boolean;
+  agent: string;
+  rank: string;
+  acs: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  kd: number;
+  hs: number;
+  party_label: string;
+}
+
+export interface MatchDetail {
+  id: string;
+  map: string;
+  mode: string;
+  date: string;
+  rounds: number;
+  score: string;
+  result: "Win" | "Loss" | "Draw";
+  bucket: Bucket;
+  my_team: string;
+  red_rounds: number;
+  blue_rounds: number;
+  players: MatchPlayer[];
+  me: MatchPlayer | null;
 }
 
 export type ProgressEvent =
