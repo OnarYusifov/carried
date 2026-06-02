@@ -25,7 +25,8 @@ body {
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 1.25rem;
-  backdrop-filter: blur(10px);
+  /* no backdrop-filter: html-to-image smears it into a blur band on export,
+     and it's invisible over the solid background anyway */
 }
 
 .glow-text {
