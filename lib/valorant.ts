@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { getCached, setCached } from "./cache";
+import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers } from "./cache";
 import type { AnalysisResult, Bucket, CostGame, EloPoint, GameRow, MatchDetail, MatchPlayer } from "./types";
 
 const execFileP = promisify(execFile);
@@ -286,6 +286,7 @@ export async function analyzeProfile(
   );
   const puuid = acc.puuid;
   region = region || acc.region;
+  await addPlayer(puuid, `${name}#${tag}`, region); // register for background RR polling
 
   step(0, 0, "Fetching match list…");
   const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
@@ -325,9 +326,42 @@ export async function analyzeProfile(
   } catch {
     mmr = [];
   }
-  const rrById = new Map<string, number>(mmr.map((e) => [e.match_id, e.mmr_change_to_last_game]));
-  const winsRR = mmr.filter((e) => e.mmr_change_to_last_game > 0).map((e) => e.mmr_change_to_last_game);
-  const lossRR = mmr.filter((e) => e.mmr_change_to_last_game < 0).map((e) => e.mmr_change_to_last_game);
+  // persist this poll's RR into the permanent per-player ledger, then read the
+  // full accumulated history back (Henrik only exposes the last ~10-20 games).
+  const recs: Record<string, string> = {};
+  for (const e of mmr) {
+    if (e.match_id)
+      recs[e.match_id] = JSON.stringify({
+        rr: e.mmr_change_to_last_game ?? 0,
+        elo: e.elo ?? 0,
+        ts: e.date_raw ?? 0,
+        rank: e.currenttierpatched ?? "",
+      });
+  }
+  await mergeMmr(puuid, recs);
+  const storedRaw = await getMmr(puuid);
+
+  type MmrRec = { id: string; rr: number; elo: number; ts: number; rank: string };
+  let combined: MmrRec[] = [];
+  for (const [id, v] of Object.entries(storedRaw)) {
+    try {
+      const o = JSON.parse(v);
+      combined.push({ id, rr: o.rr ?? 0, elo: o.elo ?? 0, ts: o.ts ?? 0, rank: o.rank ?? "" });
+    } catch {
+      /* skip malformed */
+    }
+  }
+  // local dev / no Redis: fall back to just this poll's window
+  if (!combined.length) {
+    combined = mmr.map((e) => ({
+      id: e.match_id, rr: e.mmr_change_to_last_game ?? 0, elo: e.elo ?? 0,
+      ts: e.date_raw ?? 0, rank: e.currenttierpatched ?? "",
+    }));
+  }
+
+  const rrById = new Map<string, number>(combined.map((c) => [c.id, c.rr]));
+  const winsRR = combined.filter((c) => c.rr > 0).map((c) => c.rr);
+  const lossRR = combined.filter((c) => c.rr < 0).map((c) => c.rr);
   const avgWin = winsRR.length ? r1(winsRR.reduce((a, b) => a + b, 0) / winsRR.length) : 20;
   const avgLoss = lossRR.length ? r1(lossRR.reduce((a, b) => a + b, 0) / lossRR.length) : -20;
   const cur = mmr[0] || {};
@@ -384,17 +418,18 @@ export async function analyzeProfile(
       };
     });
 
-  // RR/elo trajectory from mmr-history, oldest -> newest for the chart
-  const elo_series: EloPoint[] = [...mmr]
-    .filter((e) => typeof e.elo === "number")
-    .reverse()
-    .map((e) => ({
-      ts: e.date_raw ?? 0,
-      date: e.date ?? "",
-      elo: e.elo,
-      rr_change: e.mmr_change_to_last_game ?? 0,
-      rank: e.currenttierpatched ?? "",
-      match_id: e.match_id ?? "",
+  // RR/elo trajectory from the full ledger (grows past Henrik's window over time)
+  const elo_series: EloPoint[] = combined
+    .filter((c) => c.ts > 0 && typeof c.elo === "number")
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-80)
+    .map((c) => ({
+      ts: c.ts,
+      date: new Date(c.ts * 1000).toISOString().slice(0, 16).replace("T", " "),
+      elo: c.elo,
+      rr_change: c.rr,
+      rank: c.rank,
+      match_id: c.id,
     }));
 
   return {
@@ -518,4 +553,46 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
     red_rounds: redR, blue_rounds: blueR,
     players: ordered, me: me ? toPlayer(me) : null,
   };
+}
+
+// --------------------------------------------------------------------------- //
+// Background RR capture (keeps the per-player ledger growing between visits)
+// --------------------------------------------------------------------------- //
+async function captureMmr(riot: string, region: string, puuid: string): Promise<number> {
+  const [name, tag] = riot.split("#");
+  if (!name || !tag) return 0;
+  const mmr = (await henrikGet<any[]>(
+    `/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
+  )) || [];
+  const recs: Record<string, string> = {};
+  for (const e of mmr) {
+    if (e.match_id)
+      recs[e.match_id] = JSON.stringify({
+        rr: e.mmr_change_to_last_game ?? 0,
+        elo: e.elo ?? 0,
+        ts: e.date_raw ?? 0,
+        rank: e.currenttierpatched ?? "",
+      });
+  }
+  await mergeMmr(puuid, recs);
+  return Object.keys(recs).length;
+}
+
+let polling = false;
+
+export async function pollAllPlayers(): Promise<void> {
+  if (polling) return; // never overlap runs
+  polling = true;
+  try {
+    const players = await getPlayers();
+    for (const p of players) {
+      try {
+        await captureMmr(p.riot, p.region, p.puuid);
+      } catch {
+        /* skip this player, continue */
+      }
+    }
+  } finally {
+    polling = false;
+  }
 }

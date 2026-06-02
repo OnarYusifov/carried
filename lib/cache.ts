@@ -52,6 +52,58 @@ export async function getCached(matchId: string): Promise<unknown | null> {
   }
 }
 
+/**
+ * Persistent per-player RR ledger. Henrik's mmr-history only exposes the last
+ * ~10-20 ranked games, so we capture RR on every poll and never let it expire —
+ * building a permanent record keyed `mmr:<puuid>` (hash field = match_id ->
+ * JSON {rr, elo, ts, rank}). Redis only; no-op locally without REDIS_URL.
+ */
+export async function mergeMmr(puuid: string, records: Record<string, string>): Promise<void> {
+  const r = getRedis();
+  if (!r || !Object.keys(records).length) return;
+  try {
+    await r.hset(`mmr:${puuid}`, records);
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function getMmr(puuid: string): Promise<Record<string, string>> {
+  const r = getRedis();
+  if (!r) return {};
+  try {
+    return await r.hgetall(`mmr:${puuid}`);
+  } catch {
+    return {};
+  }
+}
+
+/** Registry of every player we've seen, so a background job can keep polling
+ *  their RR before it scrolls off Henrik's window. Hash `players`: puuid -> {riot,region}. */
+export async function addPlayer(puuid: string, riot: string, region: string): Promise<void> {
+  const r = getRedis();
+  if (!r) return;
+  try {
+    await r.hset("players", { [puuid]: JSON.stringify({ riot, region }) });
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function getPlayers(): Promise<{ puuid: string; riot: string; region: string }[]> {
+  const r = getRedis();
+  if (!r) return [];
+  try {
+    const h = await r.hgetall("players");
+    return Object.entries(h).map(([puuid, v]) => {
+      const o = JSON.parse(v);
+      return { puuid, riot: o.riot, region: o.region };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function setCached(matchId: string, data: unknown): Promise<void> {
   const r = getRedis();
   if (r) {
