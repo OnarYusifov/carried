@@ -30,7 +30,8 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
       </div>
     );
 
-  const rrTotal = games.reduce((s, g) => s + g.rr_swing, 0);
+  const rrTotal = games.reduce((s, g) => s + (g.rr_swing ?? 0), 0);
+  const rrUsable = games.filter((g) => g.rr_swing != null).length;
 
   return (
     <div>
@@ -38,7 +39,9 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
         <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">
           The {games.length} games you costed
         </h2>
-        <span className="text-xs text-white/40">+{rrTotal} RR swing</span>
+        <span className="text-xs text-white/40">
+          {rrUsable ? `+${rrTotal} max RR swing` : "RR history unavailable"}
+        </span>
       </div>
       <div ref={wrap} className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {games.map((g, i) => (
@@ -69,7 +72,8 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
             </p>
             <div className="mt-1 text-[11px] text-white/30">
               {g.date}
-              {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""} · +{g.rr_swing} RR swing
+              {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""}
+              {g.rr_swing != null ? ` · +${g.rr_swing} max RR swing` : " · RR unavailable"}
             </div>
           </Link>
         ))}

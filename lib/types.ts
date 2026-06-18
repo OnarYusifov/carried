@@ -46,7 +46,9 @@ export interface CostGame {
   acs_vs_team: number;
   rr: number | null;
   expected_win_rr: number;
-  rr_swing: number;
+  rr_swing: number | null;
+  flip_probability: number;
+  expected_recovered_rr: number | null;
   verdict: string;
   performance: PerformanceDebug;
 }
@@ -77,21 +79,35 @@ export interface AnalysisResult {
   controllable: { games: number; won: number; lost: number; winrate: number };
   rr_economy: { win: number; loss: number; break_even: number };
   sim: {
-    rr_left: number; // RR cost of all your costed games (backward, static)
-    per_game_swing: number; // ~ avgWin + |avgLoss|
-    expected_win_rr: number;
-    expected_win_rr_source: string;
-    realistic: {
-      flips: number; // ~ half your thrown games
-      rr: number;
-      from: string;
-      to: string;
-      to_name: string;
+    trajectory: {
+      net_rr: number;
+      games: number;
+      status: "climbing" | "flat" | "falling";
+      headline: string;
+      subhead: string;
     };
-    ceiling: {
-      record: string; // if you won ALL controllable losses
-      winrate: number;
-      to: string;
+    leak: {
+      costed_losses: number;
+      costed_pct_games: number;
+      costed_pct_losses: number;
+      carried_wins: number;
+      net_self_impact: number;
+      analysis_games: number;
+      decided_games: number;
+    };
+    recovery: {
+      usable_rr_matches: number;
+      min_usable_rr_matches: number;
+      estimated_recoverable_games: number;
+      estimated_recoverable_games_all: number;
+      estimated_historical_rr: number;
+      rr_per_20: number;
+      recoverable_games_per_20: number;
+      has_rr_estimate: boolean;
+    };
+    theoretical: {
+      max_swing: number;
+      usable_rr_matches: number;
     };
   };
   cost_games: CostGame[];

@@ -42,6 +42,23 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const TRADE_WINDOW_MS = 5000;
 const TIE_NEUTRAL_STRENGTH_MARGIN = 2;
+const RECENT_TRAJECTORY_GAMES = 20;
+const NEARBY_WIN_RADIUS = 5;
+const MIN_USABLE_RR_ESTIMATE_MATCHES = 3;
+const FLIP_PROBABILITY = {
+  lossBy2: 0.45,
+  lossBy3: 0.35,
+  lossBy4Or5: 0.22,
+  lossBy6Or7: 0.12,
+  lossBy8Plus: 0.05,
+};
+const SEVERITY_MULTIPLIER = {
+  fourBelow: 1.15,
+  threeBelow: 1.0,
+  tieResolvedBelow: 0.85,
+};
+const FLIP_PROBABILITY_MIN = 0.03;
+const FLIP_PROBABILITY_MAX = 0.5;
 
 class NotFound extends Error {}
 
@@ -213,6 +230,7 @@ function hsPct(s: any): number {
 interface Game {
   match_id: string; started: number; date: string; map: string; result: "Win" | "Loss" | "Draw";
   score: string; agent: string; acs: number; acs_vs_team: number; kda: string;
+  round_margin: number;
   deaths: number; hs: number; kd: number; damage_delta: number; kast: number;
   bucket: Bucket; performance: PerformanceDebug;
 }
@@ -390,6 +408,7 @@ function parseMatch(data: any, puuid: string): Game | null {
     acs: myAcs,
     acs_vs_team: r1(myAcs - teamAvg),
     kda: `${s.kills}/${s.deaths}/${s.assists}`,
+    round_margin: Math.abs(myR - oppR),
     deaths: s.deaths,
     hs: hsPct(s),
     kd: performance.metrics.kd,
@@ -422,6 +441,36 @@ function fallbackWinRr(rank: string): number {
 
 function rrMedian(xs: number[]): number {
   return r1(median(xs));
+}
+
+function avg(xs: number[]): number {
+  return xs.length ? r1(xs.reduce((a, b) => a + b, 0) / xs.length) : 0;
+}
+
+function clamp(x: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, x));
+}
+
+function baseFlipProbability(roundMargin: number): number {
+  if (roundMargin <= 2) return FLIP_PROBABILITY.lossBy2;
+  if (roundMargin === 3) return FLIP_PROBABILITY.lossBy3;
+  if (roundMargin <= 5) return FLIP_PROBABILITY.lossBy4Or5;
+  if (roundMargin <= 7) return FLIP_PROBABILITY.lossBy6Or7;
+  return FLIP_PROBABILITY.lossBy8Plus;
+}
+
+function severityMultiplier(score: number): number {
+  if (score <= -4) return SEVERITY_MULTIPLIER.fourBelow;
+  if (score <= -2) return SEVERITY_MULTIPLIER.threeBelow;
+  return SEVERITY_MULTIPLIER.tieResolvedBelow;
+}
+
+function flipProbabilityFor(g: Game): number {
+  return r2(clamp(
+    baseFlipProbability(g.round_margin) * severityMultiplier(g.performance.score),
+    FLIP_PROBABILITY_MIN,
+    FLIP_PROBABILITY_MAX,
+  ));
 }
 
 function verdictFor(g: Game): { kd: number; dpr: number; verdict: string } {
@@ -531,6 +580,22 @@ export async function analyzeProfile(
   const rrById = new Map<string, number>(combined.map((c) => [c.id, c.rr]));
   const winsRR = combined.filter((c) => c.rr > 0).map((c) => c.rr);
   const lossRR = combined.filter((c) => c.rr < 0).map((c) => c.rr);
+  const recentTrajectory = combined
+    .filter((c) => c.ts > 0 && typeof c.rr === "number")
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-RECENT_TRAJECTORY_GAMES);
+  const recentNetRR = recentTrajectory.reduce((s, c) => s + c.rr, 0);
+  const trajectoryStatus = recentNetRR > 20 ? "climbing" : recentNetRR < -20 ? "falling" : "flat";
+  const trajectoryHeadline = trajectoryStatus === "climbing"
+    ? "You are already climbing."
+    : trajectoryStatus === "falling"
+      ? "These losses are adding pressure."
+      : "The climb is stalling.";
+  const trajectorySubhead = trajectoryStatus === "climbing"
+    ? "These underperformance losses slowed the pace."
+    : trajectoryStatus === "falling"
+      ? "Cleaning them up could reduce the decline."
+      : "Cleaning up similar losses could create separation.";
   const cur = mmr[0] || {};
   const curElo = cur.elo || 0;
   const curRank = cur.currenttierpatched || "Unranked";
@@ -553,6 +618,7 @@ export async function analyzeProfile(
       : `rank fallback (${curRank || "unknown"})`;
   const avgWin = expectedWinRR;
   const avgLoss = lossRR.length ? -rrMedian(lossRR.map(Math.abs)) : -fallbackRR;
+  const generalAvgWinRR = winsRR.length ? avg(winsRR) : fallbackRR;
 
   const n = games.length;
   const wins = games.filter((g) => g.result === "Win").length;
@@ -573,33 +639,72 @@ export async function analyzeProfile(
   const recordWinrate = recordGames ? r1((wins / recordGames) * 100) : 0;
 
   const costRaw = games.filter((g) => g.bucket === "costed");
-  // backward, static: total RR these costed games cost you (vs having won them)
-  const rrSwingFor = (g: Game) => Math.round(Math.abs(rrById.get(g.match_id) ?? avgLoss) + expectedWinRR);
-  const rrLeft = costRaw.reduce((s, g) => s + rrSwingFor(g), 0);
-  const perGameSwing = Math.round((avgWin + Math.abs(avgLoss)) * 10) / 10;
   const breakEven = Math.round((Math.abs(avgLoss) / (avgWin + Math.abs(avgLoss))) * 100) || 50;
-  // realistic forward projection: fix HALF your thrown games (you improve, not perfection)
-  const realisticFlips = Math.round(costed / 2);
-  const realisticRR = Math.round(realisticFlips * perGameSwing);
-  const [realToName, realToRR] = eloToRank(curElo + realisticRR);
-  // absolute ceiling: win ALL controllable losses (clearly labelled as the max)
-  const ceilingWins = wins + costed;
-  const ceilingLosses = losses - costed;
-  const [ceilName, ceilRR] = eloToRank(curElo + rrLeft);
+  const chronologicalGames = [...games].sort((a, b) => a.started - b.started);
+  const gameIndex = new Map(chronologicalGames.map((g, i) => [g.match_id, i]));
+  const expectedWinRrFor = (g: Game): number => {
+    const idx = gameIndex.get(g.match_id) ?? -1;
+    const nearbyWins = chronologicalGames
+      .filter((candidate, i) =>
+        candidate.result === "Win" &&
+        Math.abs(i - idx) <= NEARBY_WIN_RADIUS &&
+        (rrById.get(candidate.match_id) ?? 0) > 0,
+      )
+      .map((candidate) => rrById.get(candidate.match_id) || 0);
+    if (nearbyWins.length) return rrMedian(nearbyWins);
+    if (currentWindowWinRR.length) return rrMedian(currentWindowWinRR);
+    return generalAvgWinRR;
+  };
+  const recoveryRows = costRaw.map((g) => {
+    const rr = rrById.get(g.match_id);
+    const expected = expectedWinRrFor(g);
+    const flip_probability = flipProbabilityFor(g);
+    if (typeof rr !== "number" || rr >= 0) {
+      return {
+        game: g,
+        rr: null,
+        expected,
+        rrSwing: null,
+        flip_probability,
+        expectedRecoveredRR: null,
+      };
+    }
+    const rrSwing = Math.round(Math.abs(rr) + expected);
+    return {
+      game: g,
+      rr,
+      expected,
+      rrSwing,
+      flip_probability,
+      expectedRecoveredRR: rrSwing * flip_probability,
+    };
+  });
+  const usableRecoveryRows = recoveryRows.filter((r) => r.rrSwing != null && r.expectedRecoveredRR != null);
+  const theoreticalMaxSwing = usableRecoveryRows.reduce((s, r) => s + (r.rrSwing ?? 0), 0);
+  const estimatedHistoricalRR = Math.round(usableRecoveryRows.reduce((s, r) => s + (r.expectedRecoveredRR ?? 0), 0));
+  const estimatedRecoverableGames = r1(usableRecoveryRows.reduce((s, r) => s + r.flip_probability, 0));
+  const estimatedRecoverableGamesAll = r1(recoveryRows.reduce((s, r) => s + r.flip_probability, 0));
+  const rrPer20 = recordGames ? Math.round((estimatedHistoricalRR / recordGames) * 20) : 0;
+  const recoverableGamesPer20 = recordGames ? r1((estimatedRecoverableGamesAll / recordGames) * 20) : 0;
+  const hasRrEstimate = usableRecoveryRows.length >= MIN_USABLE_RR_ESTIMATE_MATCHES;
+  const recoveryById = new Map(recoveryRows.map((r) => [r.game.match_id, r]));
 
   const cost_games: CostGame[] = costRaw
     .sort((a, b) => b.started - a.started)
     .map((g) => {
       const v = verdictFor(g);
-      const rr = rrById.get(g.match_id) ?? null;
+      const recovery = recoveryById.get(g.match_id);
+      const rr = recovery?.rr ?? null;
       return {
         id: g.match_id,
         date: g.date, map: g.map, agent: g.agent, score: g.score, acs: g.acs,
         kda: g.kda, kd: v.kd, hs: g.hs, deaths: g.deaths, dpr: v.dpr,
         damage_delta: g.damage_delta, kast: g.kast,
         acs_vs_team: g.acs_vs_team, rr,
-        expected_win_rr: expectedWinRR,
-        rr_swing: rrSwingFor(g),
+        expected_win_rr: recovery?.expected ?? expectedWinRR,
+        rr_swing: recovery?.rrSwing ?? null,
+        flip_probability: recovery?.flip_probability ?? 0,
+        expected_recovered_rr: recovery?.expectedRecoveredRR != null ? Math.round(recovery.expectedRecoveredRR) : null,
         verdict: v.verdict,
         performance: g.performance,
       };
@@ -663,21 +768,35 @@ export async function analyzeProfile(
     controllable: { games: hands, won: carried, lost: costed, winrate: hands ? Math.round((carried / hands) * 100) : 0 },
     rr_economy: { win: avgWin, loss: avgLoss, break_even: breakEven },
     sim: {
-      rr_left: rrLeft,
-      per_game_swing: perGameSwing,
-      expected_win_rr: expectedWinRR,
-      expected_win_rr_source: expectedWinSource,
-      realistic: {
-        flips: realisticFlips,
-        rr: realisticRR,
-        from: `${curRank} (${curRR} RR)`,
-        to: `${realToName} (${realToRR} RR)`,
-        to_name: realToName,
+      trajectory: {
+        net_rr: recentNetRR,
+        games: recentTrajectory.length,
+        status: trajectoryStatus,
+        headline: trajectoryHeadline,
+        subhead: trajectorySubhead,
       },
-      ceiling: {
-        record: `${ceilingWins}W · ${ceilingLosses}L${draws ? ` · ${draws}D` : ""}`,
-        winrate: ceilingWins + ceilingLosses ? Math.round((ceilingWins / (ceilingWins + ceilingLosses)) * 100) : 0,
-        to: `${ceilName} (${ceilRR} RR)`,
+      leak: {
+        costed_losses: costed,
+        costed_pct_games: pc(costed),
+        costed_pct_losses: losses ? r1((costed / losses) * 100) : 0,
+        carried_wins: carried,
+        net_self_impact: carried - costed,
+        analysis_games: n,
+        decided_games: recordGames,
+      },
+      recovery: {
+        usable_rr_matches: usableRecoveryRows.length,
+        min_usable_rr_matches: MIN_USABLE_RR_ESTIMATE_MATCHES,
+        estimated_recoverable_games: estimatedRecoverableGames,
+        estimated_recoverable_games_all: estimatedRecoverableGamesAll,
+        estimated_historical_rr: estimatedHistoricalRR,
+        rr_per_20: rrPer20,
+        recoverable_games_per_20: recoverableGamesPer20,
+        has_rr_estimate: hasRrEstimate,
+      },
+      theoretical: {
+        max_swing: theoreticalMaxSwing,
+        usable_rr_matches: usableRecoveryRows.length,
       },
     },
     cost_games,

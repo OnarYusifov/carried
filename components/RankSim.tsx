@@ -1,140 +1,158 @@
 "use client";
 
-import anime from "animejs";
-import { useEffect, useRef } from "react";
 import type { AnalysisResult } from "@/lib/types";
 import CountUp from "./CountUp";
 import Tooltip from "./Tooltip";
 
 export default function RankSim({ result }: { result: AnalysisResult }) {
-  const { sim, controllable, rr_economy } = result;
-  const arrowRef = useRef<HTMLDivElement>(null);
-  const toRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const tl = anime.timeline({ easing: "easeOutExpo" });
-    if (arrowRef.current)
-      tl.add({ targets: arrowRef.current, translateX: [-12, 0], opacity: [0, 1], duration: 700, delay: 400 });
-    if (toRef.current)
-      tl.add({ targets: toRef.current, scale: [0.85, 1], opacity: [0, 1], duration: 700 }, "-=300");
-    return () => tl.pause();
-  }, [result]);
+  const { sim, rank } = result;
+  const trajectoryTone =
+    sim.trajectory.status === "climbing"
+      ? "text-emerald-300"
+      : sim.trajectory.status === "falling"
+        ? "text-rose-300"
+        : "text-sky-300";
+  const recoverableGames = Math.round(sim.recovery.estimated_recoverable_games_all);
+  const hasPartialRr = sim.recovery.usable_rr_matches > 0 && sim.recovery.usable_rr_matches < sim.leak.costed_losses;
 
   return (
-    <div className="panel p-6 md:p-8 relative overflow-hidden">
+    <div className="panel p-6 md:p-8">
       <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">The Simulation</h2>
-      <p className="mt-1 text-xl md:text-2xl font-semibold">
-        If you cleaned up the games you actually control…
+      <p className={`mt-1 text-xl md:text-2xl font-semibold ${trajectoryTone}`}>
+        {sim.trajectory.headline}
       </p>
+      <p className="mt-1 text-sm text-white/55">{sim.trajectory.subhead}</p>
 
-      {/* Part 1 — backward, honest: RR left on the table */}
-      <div className="mt-6 border-2 border-rose-300/50 bg-rose-500/[0.04] p-4">
-        <div className="text-xs uppercase tracking-widest text-white/45 flex items-center">
-          RR you left on the table
-          <Tooltip
-            text={`The RR you'd have if you had won the ${controllable.lost} games you costed — vs how they actually went. Expected win RR is ${sim.expected_win_rr}, using ${sim.expected_win_rr_source}. Each costed loss is roughly a ${sim.per_game_swing} RR swing.`}
-          />
-        </div>
-        <div className="mt-1 text-4xl font-extrabold text-rose-300">
-          <CountUp value={sim.rr_left} prefix="+" suffix=" RR" />
-        </div>
-        <div className="mt-1 text-xs text-white/45">
-          {controllable.lost} thrown games × ~{sim.per_game_swing} RR each
-        </div>
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="border-2 border-white/15 bg-white/[0.02] p-4">
+          <div className="text-xs uppercase tracking-widest text-white/40">Actual trajectory</div>
+          <div className={`mt-2 text-4xl font-extrabold ${trajectoryTone}`}>
+            <CountUp value={sim.trajectory.net_rr} prefix={sim.trajectory.net_rr > 0 ? "+" : ""} suffix=" RR" />
+          </div>
+          <div className="mt-2 text-sm text-white/55">
+            over the last {sim.trajectory.games} ranked games
+          </div>
+          <div className="mt-4 text-xs text-white/40">
+            Current: {rank.name}, {rank.rr} RR
+          </div>
+          <div className="mt-1 text-xs text-white/30">
+            Performance analysis: {sim.leak.analysis_games} games this act
+          </div>
+        </section>
+
+        <section className="border-2 border-rose-300/50 bg-rose-500/[0.04] p-4 lg:col-span-2">
+          <div className="text-xs uppercase tracking-widest text-white/40">Performance leak</div>
+          <div className="mt-2 flex flex-wrap items-end gap-x-6 gap-y-3">
+            <div>
+              <div className="text-5xl font-extrabold text-rose-300">
+                <CountUp value={sim.leak.costed_losses} />
+              </div>
+              <div className="text-xs uppercase tracking-widest text-white/45">costed losses</div>
+            </div>
+            <div className="text-sm text-white/60">
+              <div>{sim.leak.costed_pct_games}% of all games</div>
+              <div>{sim.leak.costed_pct_losses}% of losses</div>
+            </div>
+          </div>
+          <p className="mt-4 text-sm text-white/60">
+            You performed below your team in {sim.leak.costed_losses} losses. That is factual classification,
+            not a claim that all of them would flip.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <MiniStat label="Carried wins" value={sim.leak.carried_wins} tone="good" />
+            <MiniStat label="Costed losses" value={sim.leak.costed_losses} tone="bad" />
+            <MiniStat label="Net self-impact" value={sim.leak.net_self_impact} prefix={sim.leak.net_self_impact > 0 ? "+" : ""} tone={sim.leak.net_self_impact >= 0 ? "good" : "bad"} />
+          </div>
+        </section>
       </div>
 
-      {/* Part 2 — realistic forward projection */}
-      <div className="mt-5">
-        <div className="text-xs uppercase tracking-widest text-white/45 flex items-center">
-          A realistic climb — if you fixed half of them
-          <Tooltip
-            text={`Instead of fantasy-winning every game, this assumes you fix about HALF your thrown games (${sim.realistic.flips} of ${controllable.lost}) — a real, human improvement. Even this is optimistic: real climbs plateau as you face tougher lobbies, so treat it as a direction, not a guarantee.`}
-          />
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-4 md:gap-6">
-          <div className="text-center">
-            <div className="text-[10px] uppercase tracking-widest text-white/40">now</div>
-            <div className="mt-1 border-2 border-white/20 bg-white/[0.03] px-4 py-3 text-lg font-bold">
-              {sim.realistic.from}
-            </div>
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="border-2 border-emerald-300/50 bg-emerald-500/[0.04] p-4">
+          <div className="flex items-center text-xs uppercase tracking-widest text-white/40">
+            Climb acceleration
+            <Tooltip text="Normalized per 20 decided games, so large and small analysis windows can be compared fairly. Draws are excluded." />
           </div>
-          <div ref={arrowRef} className="text-3xl text-emerald-300 opacity-0">→</div>
-          <div ref={toRef} className="text-center opacity-0">
-            <div className="text-[10px] uppercase tracking-widest text-emerald-300/80">you&apos;d be</div>
-            <div
-              className="mt-1 border-2 px-5 py-3 text-2xl font-extrabold"
-              style={{
-                background: "linear-gradient(135deg, rgba(52,211,153,0.18), rgba(56,189,248,0.18))",
-                border: "2px solid rgba(52,211,153,0.75)",
-              }}
-            >
-              {sim.realistic.to}
-            </div>
+          {sim.recovery.has_rr_estimate ? (
+            <>
+              <div className="mt-2 text-4xl font-extrabold text-emerald-300">
+                <CountUp value={sim.recovery.rr_per_20} prefix="≈ +" suffix=" RR" />
+              </div>
+              <div className="mt-2 text-sm text-white/55">per 20 decided games</div>
+            </>
+          ) : (
+            <>
+              <div className="mt-2 text-2xl font-extrabold text-white/70">RR estimate pending</div>
+              <div className="mt-2 text-sm text-white/55">
+                Need {sim.recovery.min_usable_rr_matches} costed losses with RR history.
+              </div>
+            </>
+          )}
+          <div className="mt-3 text-xs text-white/35">
+            Decided games: {sim.leak.decided_games}
           </div>
-          <div className="ml-auto text-right">
-            <div className="text-[10px] uppercase tracking-widest text-white/40">that&apos;s</div>
-            <div className="text-2xl font-extrabold text-emerald-300">
-              <CountUp value={sim.realistic.rr} prefix="+" suffix=" RR" delay={500} />
-            </div>
-          </div>
-        </div>
-      </div>
+        </section>
 
-      {/* stat row */}
-      <div className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Stat
-          label="Winrate in games you control"
-          value={controllable.winrate}
-          suffix="%"
-          sub={`${controllable.won}/${controllable.games} won`}
-          tone={controllable.winrate >= rr_economy.break_even ? "good" : "bad"}
-        />
-        <Stat
-          label="Winrate you need to climb"
-          value={rr_economy.break_even}
-          suffix="%"
-          sub={`+${rr_economy.win} / ${rr_economy.loss} RR per game`}
-          tone="neutral"
-        />
-        <Stat
-          label="Absolute ceiling (win ALL)"
-          value={sim.ceiling.winrate}
-          suffix="%"
-          sub={sim.ceiling.record}
-          tone="good"
-          tip={`The theoretical max: if you won literally every game you control. Nobody does (your own troll argument), so this is the ceiling, not a target. It maps to ${sim.ceiling.to}.`}
-        />
+        <section className="border-2 border-sky-300/50 bg-sky-500/[0.04] p-4">
+          <div className="text-xs uppercase tracking-widest text-white/40">Likely recoverable</div>
+          <div className="mt-2 text-3xl font-extrabold text-sky-300">
+            About {recoverableGames} of {sim.leak.costed_losses}
+          </div>
+          <div className="mt-2 text-sm text-white/55">costed losses were likely recoverable</div>
+          {sim.recovery.has_rr_estimate ? (
+            <div className="mt-3 text-sm text-white/60">
+              ≈ +{sim.recovery.estimated_historical_rr} historical RR-equivalent
+            </div>
+          ) : (
+            <div className="mt-3 text-sm text-white/45">
+              ≈ {sim.recovery.recoverable_games_per_20} recoverable games per 20 decided games
+            </div>
+          )}
+          {hasPartialRr && (
+            <div className="mt-2 text-xs text-white/35">
+              RR estimate based on {sim.recovery.usable_rr_matches} matches with available RR history.
+            </div>
+          )}
+        </section>
+
+        <section className="border-2 border-white/20 bg-white/[0.02] p-4">
+          <div className="flex items-center text-xs uppercase tracking-widest text-white/40">
+            Theoretical maximum swing
+            <Tooltip text="This is an RR-equivalent upper bound, not a reconstructed rank path. Different results would have changed future matchmaking and RR gains." />
+          </div>
+          <div className="mt-2 text-4xl font-extrabold text-white">
+            <CountUp value={sim.theoretical.max_swing} prefix="+" suffix=" RR" />
+          </div>
+          <div className="mt-2 text-sm text-white/55">
+            If every costed loss with RR history had become a win.
+          </div>
+          <div className="mt-2 text-xs text-white/35">
+            Upper bound only, not a projected rank.
+          </div>
+        </section>
       </div>
     </div>
   );
 }
 
-function Stat({
+function MiniStat({
   label,
   value,
-  suffix,
-  sub,
+  prefix = "",
   tone,
-  tip,
 }: {
   label: string;
   value: number;
-  suffix?: string;
-  sub: string;
-  tone: "good" | "bad" | "neutral";
-  tip?: string;
+  prefix?: string;
+  tone: "good" | "bad";
 }) {
-  const color = tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-sky-300";
+  const color = tone === "good" ? "text-emerald-300" : "text-rose-300";
   return (
-    <div className="border-2 border-white/15 bg-white/[0.02] p-4">
-      <div className="text-xs uppercase tracking-widest text-white/40 flex items-center">
-        {label}
-        {tip && <Tooltip text={tip} />}
+    <div className="border-2 border-white/15 bg-black/20 p-3">
+      <div className="text-[10px] uppercase tracking-widest text-white/35">{label}</div>
+      <div className={`mt-1 text-2xl font-bold ${color}`}>
+        {prefix}
+        <CountUp value={value} />
       </div>
-      <div className={`mt-1 text-3xl font-bold ${color}`}>
-        <CountUp value={value} suffix={suffix} delay={400} />
-      </div>
-      <div className="mt-1 text-xs text-white/45">{sub}</div>
     </div>
   );
 }

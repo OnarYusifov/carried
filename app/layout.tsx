@@ -10,7 +10,7 @@ const display = Space_Grotesk({
 export const metadata: Metadata = {
   title: "Carried or Got Carried — Valorant",
   description:
-    "Paste your Riot ID and find out: what % of your games you carried, got carried, or costed your team — and the rank you'd be if you won the games you control.",
+    "Paste your Riot ID and find out which Valorant matches you carried, got carried, dragged down, or costed — plus the RR pace you could recover by cleaning up similar losses.",
 };
 
 export default function RootLayout({

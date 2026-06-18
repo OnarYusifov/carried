@@ -31,12 +31,54 @@ function normalizeResult(result: AnalysisResult): AnalysisResult {
   };
   const lossesSplit = { ...lossesSplitDefaults, ...result.losses_split };
   const totals = { ...{ draws: 0 }, ...result.totals };
+  const legacySim = result.sim as unknown as {
+    rr_left?: number;
+    trajectory?: AnalysisResult["sim"]["trajectory"];
+  };
+  const decidedGames = totals.wins + totals.losses;
+  const costed = buckets.costed?.n ?? 0;
+  const carried = buckets.carried?.n ?? 0;
+  const sim: AnalysisResult["sim"] = legacySim?.trajectory
+    ? (result.sim as AnalysisResult["sim"])
+    : {
+        trajectory: {
+          net_rr: 0,
+          games: 0,
+          status: "flat",
+          headline: "Your recent trajectory is mostly flat.",
+          subhead: "Run a fresh analysis to calculate recent RR movement.",
+        },
+        leak: {
+          costed_losses: costed,
+          costed_pct_games: totals.games ? Math.round((costed / totals.games) * 100) : 0,
+          costed_pct_losses: totals.losses ? Math.round((costed / totals.losses) * 100) : 0,
+          carried_wins: carried,
+          net_self_impact: carried - costed,
+          analysis_games: totals.games,
+          decided_games: decidedGames,
+        },
+        recovery: {
+          usable_rr_matches: 0,
+          min_usable_rr_matches: 3,
+          estimated_recoverable_games: 0,
+          estimated_recoverable_games_all: 0,
+          estimated_historical_rr: 0,
+          rr_per_20: 0,
+          recoverable_games_per_20: 0,
+          has_rr_estimate: false,
+        },
+        theoretical: {
+          max_swing: legacySim?.rr_left ?? 0,
+          usable_rr_matches: 0,
+        },
+      };
   return {
     ...result,
     buckets,
     totals,
     wins_split: winsSplit,
     losses_split: lossesSplit,
+    sim,
   };
 }
 
