@@ -42,7 +42,6 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const TRADE_WINDOW_MS = 5000;
 const TIE_NEUTRAL_STRENGTH_MARGIN = 2;
-const RECENT_TRAJECTORY_GAMES = 20;
 const NEARBY_WIN_RADIUS = 5;
 const MIN_USABLE_RR_ESTIMATE_MATCHES = 3;
 const FLIP_PROBABILITY = {
@@ -581,10 +580,12 @@ export async function analyzeProfile(
   const winsRR = combined.filter((c) => c.rr > 0).map((c) => c.rr);
   const lossRR = combined.filter((c) => c.rr < 0).map((c) => c.rr);
   const recentTrajectory = combined
-    .filter((c) => c.ts > 0 && typeof c.rr === "number")
+    .filter((c) => c.ts > 0 && typeof c.elo === "number")
     .sort((a, b) => a.ts - b.ts)
-    .slice(-RECENT_TRAJECTORY_GAMES);
-  const recentNetRR = recentTrajectory.reduce((s, c) => s + c.rr, 0);
+    .slice(-80);
+  const recentNetRR = recentTrajectory.length >= 2
+    ? Math.round(recentTrajectory[recentTrajectory.length - 1].elo - recentTrajectory[0].elo)
+    : 0;
   const trajectoryStatus = recentNetRR > 20 ? "climbing" : recentNetRR < -20 ? "falling" : "flat";
   const trajectoryHeadline = trajectoryStatus === "climbing"
     ? "You are already climbing."
@@ -726,11 +727,7 @@ export async function analyzeProfile(
     });
 
   // RR/elo trajectory from the full ledger (grows past Henrik's window over time)
-  const elo_series: EloPoint[] = combined
-    .filter((c) => c.ts > 0 && typeof c.elo === "number")
-    .sort((a, b) => a.ts - b.ts)
-    .slice(-80)
-    .map((c) => ({
+  const elo_series: EloPoint[] = recentTrajectory.map((c) => ({
       ts: c.ts,
       date: new Date(c.ts * 1000).toISOString().slice(0, 16).replace("T", " "),
       elo: c.elo,

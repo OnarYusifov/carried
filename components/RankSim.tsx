@@ -13,7 +13,6 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
         ? "text-rose-300"
         : "text-sky-300";
   const recoverableGames = Math.round(sim.recovery.estimated_recoverable_games_all);
-  const hasPartialRr = sim.recovery.usable_rr_matches > 0 && sim.recovery.usable_rr_matches < sim.leak.costed_losses;
 
   return (
     <div className="panel p-6 md:p-8">
@@ -61,7 +60,13 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <MiniStat label="Carried wins" value={sim.leak.carried_wins} tone="good" />
             <MiniStat label="Costed losses" value={sim.leak.costed_losses} tone="bad" />
-            <MiniStat label="Net self-impact" value={sim.leak.net_self_impact} prefix={sim.leak.net_self_impact > 0 ? "+" : ""} tone={sim.leak.net_self_impact >= 0 ? "good" : "bad"} />
+            <MiniStat
+              label="Carry-cost balance"
+              value={sim.leak.net_self_impact}
+              prefix={sim.leak.net_self_impact > 0 ? "+" : ""}
+              tone={sim.leak.net_self_impact >= 0 ? "good" : "bad"}
+              tip="Carried wins minus costed losses. This compares match counts, not the magnitude of performance in each match."
+            />
           </div>
         </section>
       </div>
@@ -81,23 +86,30 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
             </>
           ) : (
             <>
-              <div className="mt-2 text-2xl font-extrabold text-white/70">RR estimate pending</div>
+              <div className="mt-2 text-3xl font-extrabold text-emerald-300">
+                ≈{sim.recovery.recoverable_games_per_20}
+              </div>
               <div className="mt-2 text-sm text-white/55">
-                Need {sim.recovery.min_usable_rr_matches} costed losses with RR history.
+                expected recoveries per 20 decided games
               </div>
             </>
           )}
           <div className="mt-3 text-xs text-white/35">
             Decided games: {sim.leak.decided_games}
+            {sim.recovery.has_rr_estimate && (
+              <> · ≈{sim.recovery.recoverable_games_per_20} expected recoveries per 20</>
+            )}
           </div>
         </section>
 
         <section className="border-2 border-sky-300/50 bg-sky-500/[0.04] p-4">
           <div className="text-xs uppercase tracking-widest text-white/40">Likely recoverable</div>
           <div className="mt-2 text-3xl font-extrabold text-sky-300">
-            About {recoverableGames} of {sim.leak.costed_losses}
+            ≈{recoverableGames} expected recoveries
           </div>
-          <div className="mt-2 text-sm text-white/55">costed losses were likely recoverable</div>
+          <div className="mt-2 text-sm text-white/55">
+            The model estimates the equivalent of approximately {recoverableGames} result flips across {sim.leak.costed_losses} costed losses.
+          </div>
           {sim.recovery.has_rr_estimate ? (
             <div className="mt-3 text-sm text-white/60">
               ≈ +{sim.recovery.estimated_historical_rr} historical RR-equivalent
@@ -107,26 +119,18 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
               ≈ {sim.recovery.recoverable_games_per_20} recoverable games per 20 decided games
             </div>
           )}
-          {hasPartialRr && (
-            <div className="mt-2 text-xs text-white/35">
-              RR estimate based on {sim.recovery.usable_rr_matches} matches with available RR history.
-            </div>
-          )}
         </section>
 
         <section className="border-2 border-white/20 bg-white/[0.02] p-4">
           <div className="flex items-center text-xs uppercase tracking-widest text-white/40">
-            Theoretical maximum swing
-            <Tooltip text="This is an RR-equivalent upper bound, not a reconstructed rank path. Different results would have changed future matchmaking and RR gains." />
+            Known RR swing
+            <Tooltip text="This only uses costed losses where the actual RR loss is available. It is not a full theoretical maximum unless every costed loss has RR history." />
           </div>
           <div className="mt-2 text-4xl font-extrabold text-white">
             <CountUp value={sim.theoretical.max_swing} prefix="+" suffix=" RR" />
           </div>
           <div className="mt-2 text-sm text-white/55">
-            If every costed loss with RR history had become a win.
-          </div>
-          <div className="mt-2 text-xs text-white/35">
-            Upper bound only, not a projected rank.
+            Based on {sim.theoretical.usable_rr_matches} of {sim.leak.costed_losses} costed losses with available RR history.
           </div>
         </section>
       </div>
@@ -139,16 +143,21 @@ function MiniStat({
   value,
   prefix = "",
   tone,
+  tip,
 }: {
   label: string;
   value: number;
   prefix?: string;
   tone: "good" | "bad";
+  tip?: string;
 }) {
   const color = tone === "good" ? "text-emerald-300" : "text-rose-300";
   return (
     <div className="border-2 border-white/15 bg-black/20 p-3">
-      <div className="text-[10px] uppercase tracking-widest text-white/35">{label}</div>
+      <div className="flex items-center text-[10px] uppercase tracking-widest text-white/35">
+        {label}
+        {tip && <Tooltip text={tip} />}
+      </div>
       <div className={`mt-1 text-2xl font-bold ${color}`}>
         {prefix}
         <CountUp value={value} />
