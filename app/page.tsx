@@ -69,6 +69,16 @@ function normalizeResult(result: AnalysisResult): AnalysisResult {
           recoverable_games_per_20: 0,
           has_rr_estimate: false,
         },
+        target: {
+          conversion_rate: 0.25,
+          conversions: Math.min(costed, Math.round(costed * 0.25)),
+          projected_wins: totals.wins + Math.min(costed, Math.round(costed * 0.25)),
+          projected_losses: totals.losses - Math.min(costed, Math.round(costed * 0.25)),
+          projected_draws: totals.draws,
+          projected_winrate: decidedGames
+            ? Math.round(((totals.wins + Math.min(costed, Math.round(costed * 0.25))) / decidedGames) * 1000) / 10
+            : 0,
+        },
         theoretical: {
           max_swing: legacySim?.rr_left ?? 0,
           usable_rr_matches: 0,

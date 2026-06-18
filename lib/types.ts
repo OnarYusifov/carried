@@ -107,6 +107,14 @@ export interface AnalysisResult {
       recoverable_games_per_20: number;
       has_rr_estimate: boolean;
     };
+    target: {
+      conversion_rate: number;
+      conversions: number;
+      projected_wins: number;
+      projected_losses: number;
+      projected_draws: number;
+      projected_winrate: number;
+    };
     theoretical: {
       max_swing: number;
       usable_rr_matches: number;

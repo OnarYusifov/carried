@@ -59,6 +59,7 @@ const SEVERITY_MULTIPLIER = {
 };
 const FLIP_PROBABILITY_MIN = 0.03;
 const FLIP_PROBABILITY_MAX = 0.5;
+const TARGET_COSTED_LOSS_REDUCTION = 0.25;
 
 class NotFound extends Error {}
 
@@ -595,12 +596,12 @@ export async function analyzeProfile(
   const trajectoryHeadline = trajectoryStatus === "climbing"
     ? "You are already climbing."
     : trajectoryStatus === "falling"
-      ? "These losses are adding pressure."
+      ? "You're losing ground."
       : "The climb is stalling.";
   const trajectorySubhead = trajectoryStatus === "climbing"
     ? "These underperformance losses slowed the pace."
     : trajectoryStatus === "falling"
-      ? "Cleaning them up could reduce the decline."
+      ? "Your biggest opportunity is reducing costed losses."
       : "Cleaning up similar losses could create separation.";
   const cur = mmr[0] || {};
   const curElo = cur.elo || 0;
@@ -694,6 +695,12 @@ export async function analyzeProfile(
   const recoverableGamesPer20 = recordGames ? r1((estimatedRecoverableGamesAll / recordGames) * 20) : 0;
   const hasRrEstimate = usableRecoveryRows.length >= MIN_USABLE_RR_ESTIMATE_MATCHES;
   const recoveryById = new Map(recoveryRows.map((r) => [r.game.match_id, r]));
+  const targetConversions = Math.min(costed, Math.round(costed * TARGET_COSTED_LOSS_REDUCTION));
+  const projectedWins = wins + targetConversions;
+  const projectedLosses = losses - targetConversions;
+  const projectedWinrate = projectedWins + projectedLosses
+    ? r1((projectedWins / (projectedWins + projectedLosses)) * 100)
+    : 0;
 
   const cost_games: CostGame[] = costRaw
     .sort((a, b) => b.started - a.started)
@@ -797,6 +804,14 @@ export async function analyzeProfile(
         rr_per_20: rrPer20,
         recoverable_games_per_20: recoverableGamesPer20,
         has_rr_estimate: hasRrEstimate,
+      },
+      target: {
+        conversion_rate: TARGET_COSTED_LOSS_REDUCTION,
+        conversions: targetConversions,
+        projected_wins: projectedWins,
+        projected_losses: projectedLosses,
+        projected_draws: draws,
+        projected_winrate: projectedWinrate,
       },
       theoretical: {
         max_swing: theoreticalMaxSwing,
