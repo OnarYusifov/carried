@@ -235,6 +235,7 @@ export default function Home() {
                 <div className="text-3xl font-extrabold">{result.totals.winrate}%</div>
                 <div className="text-white/45 text-sm">
                   {result.totals.wins}W · {result.totals.losses}L
+                  {result.totals.draws ? ` · ${result.totals.draws}D` : ""}
                 </div>
               </div>
             </div>

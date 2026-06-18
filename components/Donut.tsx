@@ -74,6 +74,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
           <span className="text-xs uppercase tracking-widest text-white/40">games</span>
           <span className="mt-1 text-sm text-white/60">
             {result.totals.wins}W · {result.totals.losses}L
+            {result.totals.draws ? ` · ${result.totals.draws}D` : ""}
           </span>
         </div>
       </div>

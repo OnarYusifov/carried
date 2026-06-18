@@ -118,6 +118,9 @@ function Performance({ data }: { data: MatchDetail }) {
               <div className="text-[10px] uppercase tracking-widest text-white/40">{c.label}</div>
               <div className={`mt-1 text-lg font-bold ${color}`}>{c.value}{c.metric === "kast" ? "%" : ""}</div>
               <div className="mt-1 text-[11px] text-white/45">
+                bench {c.benchmark}{c.metric === "kast" ? "%" : ""}
+              </div>
+              <div className="text-[11px] text-white/30">
                 avg {c.teammate_mean}{c.metric === "kast" ? "%" : ""} · med {c.teammate_median}{c.metric === "kast" ? "%" : ""}
               </div>
               <div className={`mt-2 text-xs font-bold uppercase ${color}`}>{c.vote}</div>

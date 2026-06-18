@@ -1,4 +1,4 @@
-export type Bucket = "carried" | "got_carried" | "dragged" | "costed" | "neutral";
+export type Bucket = "carried" | "got_carried" | "dragged" | "costed" | "neutral" | "draw";
 export type MetricKey = "acs" | "kd" | "damage_delta" | "kast";
 export type MetricVote = "above" | "neutral" | "below";
 export type PerformanceState = "above" | "neutral" | "below";
@@ -9,6 +9,9 @@ export interface MetricComparison {
   value: number;
   teammate_mean: number;
   teammate_median: number;
+  benchmark: number;
+  difference: number;
+  strength: number;
   vote: MetricVote;
   vote_value: -1 | 0 | 1;
 }
@@ -53,7 +56,7 @@ export interface AnalysisResult {
   region: string;
   season: string;
   rank: { name: string; rr: number; elo: number; card: string | null };
-  totals: { games: number; wins: number; losses: number; winrate: number };
+  totals: { games: number; wins: number; losses: number; draws: number; winrate: number };
   buckets: Record<Bucket, BucketStat>;
   wins_split: {
     carried: number;

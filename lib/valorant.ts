@@ -41,6 +41,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const TRADE_WINDOW_MS = 5000;
+const TIE_NEUTRAL_STRENGTH_MARGIN = 2;
 
 class NotFound extends Error {}
 
@@ -227,14 +228,23 @@ function mean(xs: number[]): number {
   return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0;
 }
 
-function metricVote(value: number, teammateMean: number, teammateMedian: number): { vote: MetricVote; value: -1 | 0 | 1 } {
-  if (value > teammateMean && value > teammateMedian) return { vote: "above", value: 1 };
-  if (value < teammateMean && value < teammateMedian) return { vote: "below", value: -1 };
-  return { vote: "neutral", value: 0 };
+function metricDifference(metric: MetricKey, value: number, benchmark: number): { difference: number; strength: number } {
+  if (metric === "acs" || metric === "kd") {
+    const denom = Math.max(Math.abs(benchmark), metric === "kd" ? 0.01 : 1);
+    const pct = ((value - benchmark) / denom) * 100;
+    return { difference: r1(pct), strength: r1(Math.abs(pct)) };
+  }
+  const diff = value - benchmark;
+  return { difference: r1(diff), strength: r1(Math.abs(diff)) };
+}
+
+function metricVote(value: number, benchmark: number): { vote: MetricVote; value: -1 | 1 } {
+  return value >= benchmark ? { vote: "above", value: 1 } : { vote: "below", value: -1 };
 }
 
 function bucketFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): Bucket {
-  if (state === "neutral" || result === "Draw") return "neutral";
+  if (result === "Draw") return "draw";
+  if (state === "neutral") return "neutral";
   if (result === "Win" && state === "above") return "carried";
   if (result === "Win" && state === "below") return "got_carried";
   if (result === "Loss" && state === "above") return "dragged";
@@ -242,7 +252,8 @@ function bucketFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): Bu
 }
 
 function labelFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): string {
-  if (state === "neutral" || result === "Draw") return "Neutral";
+  if (result === "Draw") return "Draw";
+  if (state === "neutral") return "Neutral";
   if (result === "Win" && state === "above") return "You carried";
   if (result === "Win" && state === "below") return "Got carried";
   if (result === "Loss" && state === "above") return "Dragged down";
@@ -299,19 +310,42 @@ function classifyPerformance(data: any, me: any, teammates: any[], rounds: numbe
     const values = teammateMetrics.map((m) => m[key]);
     const teammate_mean = mean(values);
     const teammate_median = median(values);
-    const vote = metricVote(mine[key], teammate_mean, teammate_median);
+    const benchmark = (teammate_mean + teammate_median) / 2;
+    const vote = metricVote(mine[key], benchmark);
+    const diff = metricDifference(key, mine[key], benchmark);
     return {
       metric: key,
       label,
       value: mine[key],
       teammate_mean: r1(teammate_mean),
       teammate_median: r1(teammate_median),
+      benchmark: r1(benchmark),
+      difference: diff.difference,
+      strength: diff.strength,
       vote: vote.vote,
       vote_value: vote.value,
     };
   });
   const score = comparisons.reduce((s, c) => s + c.vote_value, 0);
-  const state: PerformanceState = score >= 2 ? "above" : score <= -2 ? "below" : "neutral";
+  const above = comparisons.filter((c) => c.vote === "above").length;
+  const below = comparisons.length - above;
+  let state: PerformanceState;
+  if (above >= 3) state = "above";
+  else if (below >= 3) state = "below";
+  else {
+    const positiveStrength = comparisons
+      .filter((c) => c.vote === "above")
+      .reduce((s, c) => s + c.strength, 0);
+    const negativeStrength = comparisons
+      .filter((c) => c.vote === "below")
+      .reduce((s, c) => s + c.strength, 0);
+    const margin = Math.abs(positiveStrength - negativeStrength);
+    state = margin <= TIE_NEUTRAL_STRENGTH_MARGIN
+      ? "neutral"
+      : positiveStrength > negativeStrength
+        ? "above"
+        : "below";
+  }
   return {
     metrics: mine,
     comparisons,
@@ -523,16 +557,20 @@ export async function analyzeProfile(
   const n = games.length;
   const wins = games.filter((g) => g.result === "Win").length;
   const losses = games.filter((g) => g.result === "Loss").length;
+  const draws = games.filter((g) => g.result === "Draw").length;
   const count = (b: Bucket) => games.filter((g) => g.bucket === b).length;
   const carried = count("carried");
   const got_carried = count("got_carried");
   const dragged = count("dragged");
   const costed = count("costed");
   const neutral = count("neutral");
+  const drawCount = count("draw");
   const neutralWins = games.filter((g) => g.result === "Win" && g.bucket === "neutral").length;
   const neutralLosses = games.filter((g) => g.result === "Loss" && g.bucket === "neutral").length;
   const hands = carried + costed;
   const pc = (x: number) => (n ? r1((x / n) * 100) : 0);
+  const recordGames = wins + losses;
+  const recordWinrate = recordGames ? r1((wins / recordGames) * 100) : 0;
 
   const costRaw = games.filter((g) => g.bucket === "costed");
   // backward, static: total RR these costed games cost you (vs having won them)
@@ -546,6 +584,7 @@ export async function analyzeProfile(
   const [realToName, realToRR] = eloToRank(curElo + realisticRR);
   // absolute ceiling: win ALL controllable losses (clearly labelled as the max)
   const ceilingWins = wins + costed;
+  const ceilingLosses = losses - costed;
   const [ceilName, ceilRR] = eloToRank(curElo + rrLeft);
 
   const cost_games: CostGame[] = costRaw
@@ -600,13 +639,14 @@ export async function analyzeProfile(
     region,
     season: seasonName,
     rank: { name: curRank, rr: curRR, elo: curElo, card },
-    totals: { games: n, wins, losses, winrate: pc(wins) },
+    totals: { games: n, wins, losses, draws, winrate: recordWinrate },
     buckets: {
       carried: { n: carried, pct: pc(carried) },
       got_carried: { n: got_carried, pct: pc(got_carried) },
       dragged: { n: dragged, pct: pc(dragged) },
       costed: { n: costed, pct: pc(costed) },
       neutral: { n: neutral, pct: pc(neutral) },
+      draw: { n: drawCount, pct: pc(drawCount) },
     },
     wins_split: {
       carried, got_carried, neutral: neutralWins,
@@ -635,8 +675,8 @@ export async function analyzeProfile(
         to_name: realToName,
       },
       ceiling: {
-        record: `${ceilingWins}W-${n - ceilingWins}L`,
-        winrate: n ? Math.round((ceilingWins / n) * 100) : 0,
+        record: `${ceilingWins}W · ${ceilingLosses}L${draws ? ` · ${draws}D` : ""}`,
+        winrate: ceilingWins + ceilingLosses ? Math.round((ceilingWins / (ceilingWins + ceilingLosses)) * 100) : 0,
         to: `${ceilName} (${ceilRR} RR)`,
       },
     },

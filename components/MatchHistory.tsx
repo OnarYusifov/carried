@@ -12,6 +12,7 @@ const SHORT: Record<Bucket, string> = {
   dragged: "Dragged",
   costed: "Costed",
   neutral: "Neutral",
+  draw: "Draw",
 };
 
 export default function MatchHistory({ result }: { result: AnalysisResult }) {
@@ -40,6 +41,7 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
         {result.games.map((g) => {
           const meta = BUCKET_BY_KEY[g.bucket];
           const win = g.result === "Win";
+          const resultColor = g.result === "Draw" ? "#a78bfa" : win ? "#34d399" : "#fb7185";
           return (
             <Link
               key={g.id}
@@ -47,7 +49,7 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
               data-row
               className="group grid grid-cols-[auto_1fr_auto] sm:grid-cols-[6px_120px_1fr_auto_auto_auto] items-center gap-3 border-2 border-white/15 bg-white/[0.02] px-3 py-2.5 transition opacity-0 hover:translate-y-0.5 hover:border-white/70 hover:bg-white/[0.08]"
             >
-              <span className="h-8 w-1.5 border-2 border-white/50" style={{ background: win ? "#34d399" : "#fb7185" }} />
+              <span className="h-8 w-1.5 border-2 border-white/50" style={{ background: resultColor }} />
 
               <div className="min-w-0">
                 <div className="font-semibold truncate">{g.map}</div>
@@ -63,7 +65,7 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
                 </span>
               </div>
 
-              <div className={`text-sm font-bold ${win ? "text-emerald-300" : "text-rose-300"}`}>
+              <div className={`text-sm font-bold ${g.result === "Draw" ? "text-violet-300" : win ? "text-emerald-300" : "text-rose-300"}`}>
                 {g.score}
               </div>
 
