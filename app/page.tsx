@@ -10,6 +10,7 @@ import RankSim from "@/components/RankSim";
 import CostGames from "@/components/CostGames";
 import EloChart from "@/components/EloChart";
 import MatchHistory from "@/components/MatchHistory";
+import Tooltip from "@/components/Tooltip";
 
 type Phase = "idle" | "loading" | "done" | "error";
 const REGIONS = ["auto", "eu", "na", "ap", "kr", "latam", "br"];
@@ -261,7 +262,12 @@ export default function Home() {
                 </div>
               </div>
               <div className="ml-auto text-right">
-                <div className="text-3xl font-extrabold">{result.totals.winrate}%</div>
+                <div className="flex items-center justify-end text-3xl font-extrabold">
+                  {result.totals.winrate}%
+                  <Tooltip
+                    text={`Draws excluded: ${result.totals.wins} wins from ${result.totals.wins + result.totals.losses} decided matches.`}
+                  />
+                </div>
                 <div className="text-white/45 text-sm">
                   {result.totals.wins}W · {result.totals.losses}L
                   {result.totals.draws ? ` · ${result.totals.draws}D` : ""}

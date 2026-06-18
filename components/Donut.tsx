@@ -6,6 +6,22 @@ import { BUCKETS } from "@/lib/colors";
 import type { AnalysisResult } from "@/lib/types";
 import CountUp from "./CountUp";
 
+function largestRemainderPercentages(counts: number[], total: number): number[] {
+  if (!total) return counts.map(() => 0);
+  const raw = counts.map((n) => (n / total) * 100);
+  const floors = raw.map(Math.floor);
+  let remainder = 100 - floors.reduce((sum, n) => sum + n, 0);
+  const order = raw
+    .map((value, i) => ({ i, frac: value - Math.floor(value) }))
+    .sort((a, b) => b.frac - a.frac);
+  const out = [...floors];
+  for (let i = 0; i < order.length && remainder > 0; i++) {
+    out[order[i].i]++;
+    remainder--;
+  }
+  return out;
+}
+
 export default function Donut({ result }: { result: AnalysisResult }) {
   const circleRefs = useRef<(SVGCircleElement | null)[]>([]);
   const [active, setActive] = useState<number | null>(null);
@@ -18,6 +34,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
     const n = result.buckets[b.key]?.n ?? 0;
     return { ...b, n, frac: n / total };
   });
+  const displayPcts = largestRemainderPercentages(segs.map((s) => s.n), result.totals.games);
 
   // cumulative rotation per segment (start at top)
   let cum = 0;
@@ -91,7 +108,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
               <span className="h-3 w-3 border-2 border-white/60" style={{ background: s.hex }} />
               <span className="font-semibold">{s.label}</span>
               <span className="ml-auto text-lg font-bold" style={{ color: s.hex }}>
-                <CountUp value={result.buckets[s.key]?.pct ?? 0} decimals={0} suffix="%" delay={300 + i * 100} />
+                <CountUp value={displayPcts[i] ?? 0} decimals={0} suffix="%" delay={300 + i * 100} />
               </span>
             </div>
             <p className="mt-1 text-xs text-white/45">

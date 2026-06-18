@@ -121,7 +121,7 @@ export default function WinLossSplit({ result }: { result: AnalysisResult }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <VerdictBar
-        heading="Above team games"
+        heading="Above team, W/L"
         total={aboveWins + aboveLosses}
         left={aboveWins}
         right={aboveLosses}
@@ -131,7 +131,7 @@ export default function WinLossSplit({ result }: { result: AnalysisResult }) {
         rightLabel="Dragged down"
       />
       <VerdictBar
-        heading="Below team games"
+        heading="Below team, W/L"
         total={belowWins + belowLosses}
         left={belowWins}
         right={belowLosses}
