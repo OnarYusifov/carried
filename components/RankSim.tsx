@@ -20,25 +20,19 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
     return () => tl.pause();
   }, [result]);
 
-  const lossMag = Math.abs(rr_economy.loss);
-
   return (
     <div className="panel p-6 md:p-8 relative overflow-hidden">
-      <div
-        className="absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl pointer-events-none"
-        style={{ background: "rgba(52,211,153,0.16)" }}
-      />
       <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">The Simulation</h2>
       <p className="mt-1 text-xl md:text-2xl font-semibold">
         If you cleaned up the games you actually control…
       </p>
 
       {/* Part 1 — backward, honest: RR left on the table */}
-      <div className="mt-6 rounded-xl border border-rose-500/15 bg-rose-500/[0.04] p-4">
+      <div className="mt-6 border-2 border-rose-300/50 bg-rose-500/[0.04] p-4">
         <div className="text-xs uppercase tracking-widest text-white/45 flex items-center">
           RR you left on the table
           <Tooltip
-            text={`The RR you'd have if you had won the ${controllable.lost} games you costed — vs how they actually went. Each costed loss is roughly a ${sim.per_game_swing} RR swing (a ~${lossMag} loss instead of a ~${rr_economy.win} win). This is a static look-back at this Act, not a prediction of where you'd climb.`}
+            text={`The RR you'd have if you had won the ${controllable.lost} games you costed — vs how they actually went. Expected win RR is ${sim.expected_win_rr}, using ${sim.expected_win_rr_source}. Each costed loss is roughly a ${sim.per_game_swing} RR swing.`}
           />
         </div>
         <div className="mt-1 text-4xl font-extrabold text-rose-300">
@@ -60,7 +54,7 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
         <div className="mt-3 flex flex-wrap items-center gap-4 md:gap-6">
           <div className="text-center">
             <div className="text-[10px] uppercase tracking-widest text-white/40">now</div>
-            <div className="mt-1 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-lg font-bold">
+            <div className="mt-1 border-2 border-white/20 bg-white/[0.03] px-4 py-3 text-lg font-bold">
               {sim.realistic.from}
             </div>
           </div>
@@ -68,11 +62,10 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
           <div ref={toRef} className="text-center opacity-0">
             <div className="text-[10px] uppercase tracking-widest text-emerald-300/80">you&apos;d be</div>
             <div
-              className="mt-1 rounded-xl px-5 py-3 text-2xl font-extrabold"
+              className="mt-1 border-2 px-5 py-3 text-2xl font-extrabold"
               style={{
                 background: "linear-gradient(135deg, rgba(52,211,153,0.18), rgba(56,189,248,0.18))",
-                border: "1px solid rgba(52,211,153,0.4)",
-                boxShadow: "0 0 30px rgba(52,211,153,0.22)",
+                border: "2px solid rgba(52,211,153,0.75)",
               }}
             >
               {sim.realistic.to}
@@ -133,7 +126,7 @@ function Stat({
 }) {
   const color = tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-sky-300";
   return (
-    <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4">
+    <div className="border-2 border-white/15 bg-white/[0.02] p-4">
       <div className="text-xs uppercase tracking-widest text-white/40 flex items-center">
         {label}
         {tip && <Tooltip text={tip} />}

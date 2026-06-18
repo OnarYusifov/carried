@@ -121,15 +121,15 @@ export default function Home() {
     <main className="mx-auto w-full max-w-5xl px-4 py-10 md:py-16">
       <header className="text-center">
         <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight">
-          <span className="glow-text">Carried</span>
-          <span className="text-white/40"> or </span>
-          <span className="glow-text">Got Carried</span>
+          <span className="text-emerald-300">Carried</span>
+          <span className="text-white/40"> / </span>
+          <span className="text-sky-300">Got Carried</span>
         </h1>
         <p className="mt-3 text-white/55 max-w-xl mx-auto">
-          Paste your Valorant Riot ID. We scan your current Act and tell you what % of games you
+          Paste your Valorant Riot ID. We scan your current Act and classify each match with ACS, K/D, damage delta, and KAST:
           <span className="text-emerald-300"> carried</span>,
-          <span className="text-sky-300"> got carried</span>, or
-          <span className="text-rose-300"> costed</span> — and the rank you&apos;d hit if you won the games you control.
+          <span className="text-sky-300"> got carried</span>,
+          <span className="text-rose-300"> costed</span>, or neutral.
         </p>
       </header>
 
@@ -138,12 +138,12 @@ export default function Home() {
           value={riot}
           onChange={(e) => setRiot(e.target.value)}
           placeholder="Name#Tag"
-          className="flex-1 bg-black/30 rounded-xl px-4 py-3 text-lg border border-white/10 focus:border-sky-400/60 transition"
+          className="flex-1 border-2 border-white/20 bg-black/30 px-4 py-3 text-lg transition focus:border-sky-300"
         />
         <select
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          className="bg-black/30 rounded-xl px-4 py-3 border border-white/10 text-white/80"
+          className="border-2 border-white/20 bg-black/30 px-4 py-3 text-white/80 transition focus:border-sky-300"
         >
           {REGIONS.map((r) => (
             <option key={r} value={r} className="bg-[#0b0c12]">
@@ -154,7 +154,7 @@ export default function Home() {
         <button
           type="submit"
           disabled={phase === "loading"}
-          className="rounded-xl px-6 py-3 font-bold text-black bg-gradient-to-r from-emerald-300 via-sky-300 to-rose-300 hover:opacity-90 disabled:opacity-50 transition"
+          className="arcade-button px-6 py-3 font-bold text-black bg-emerald-300 disabled:opacity-50"
         >
           {phase === "loading" ? "Analyzing…" : "Analyze"}
         </button>
@@ -170,11 +170,11 @@ export default function Home() {
 
       {phase === "loading" && (
         <section className="mt-8 panel p-8 text-center">
-          <div className="mx-auto h-16 w-16 rounded-full border-2 border-sky-400/30 pulse-ring" />
+          <div className="mx-auto h-16 w-16 border-4 border-sky-300/70 pulse-ring" />
           <p className="mt-5 text-lg">{progress.msg}</p>
           {progress.total > 0 && (
             <>
-              <div className="mt-4 h-2 w-full max-w-md mx-auto overflow-hidden rounded-full bg-white/10">
+              <div className="mt-4 h-3 w-full max-w-md mx-auto overflow-hidden border-2 border-white/40 bg-black">
                 <div
                   className="h-full bg-gradient-to-r from-emerald-300 to-sky-300 transition-all duration-300"
                   style={{ width: `${pct}%` }}
@@ -203,18 +203,17 @@ export default function Home() {
             <button
               onClick={download}
               disabled={downloading}
-              className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-sm font-semibold hover:bg-white/[0.09] disabled:opacity-50 transition"
+              className="arcade-button border-white/70 bg-white/[0.05] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              {downloading ? "Rendering…" : "⬇  Download image"}
+              {downloading ? "Rendering…" : "Download image"}
             </button>
           </div>
 
           <div
             ref={resultsRef}
-            className="space-y-6 rounded-3xl p-5 sm:p-7"
+            className="space-y-6 border-4 border-white/80 p-5 sm:p-7"
             style={{
-              background:
-                "radial-gradient(55rem 28rem at 50% -10%, rgba(56,189,248,0.10), transparent 60%), #14161f",
+              background: "#101217",
             }}
           >
             <div className="panel p-6 flex items-center gap-4">
@@ -259,8 +258,8 @@ export default function Home() {
             <MatchHistory result={result} />
             <CostGames result={result} />
             <p className="text-center text-xs text-white/30 pt-2">
-              Buckets compare your Average Combat Score to your teammates&apos; each game. Data: HenrikDev API +
-              tracker.gg · Current Act only. Click any match for the full scoreboard.
+              Buckets compare ACS, K/D, damage delta per round, and KAST against teammate mean and median. Data:
+              HenrikDev API + tracker.gg · Current Act only. Click any match for the full scoreboard.
             </p>
           </div>
         </section>

@@ -1,9 +1,30 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-invert: var(--invert);
+  --color-invert-foreground: var(--invert-foreground);
+}
+
 :root {
-  --bg: #14161f;
-  --panel: rgba(255, 255, 255, 0.045);
-  --panel-border: rgba(255, 255, 255, 0.10);
+  --bg: #101217;
+  --panel: rgba(255, 255, 255, 0.035);
+  --panel-border: rgba(255, 255, 255, 0.78);
+  --destructive-foreground: var(--color-red-800);
+  --info: var(--color-violet-500);
+  --info-foreground: var(--color-violet-900);
+  --success: var(--color-emerald-500);
+  --success-foreground: var(--color-emerald-900);
+  --warning: var(--color-yellow-500);
+  --warning-foreground: var(--color-yellow-900);
+  --invert: var(--color-zinc-900);
+  --invert-foreground: var(--color-zinc-50);
 }
 
 html,
@@ -16,17 +37,16 @@ body {
 
 body {
   background-image:
-    radial-gradient(60rem 40rem at 50% -12%, rgba(56, 189, 248, 0.12), transparent 60%),
-    radial-gradient(48rem 38rem at 100% 110%, rgba(251, 113, 133, 0.10), transparent 55%);
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
   min-height: 100vh;
 }
 
 .panel {
   background: var(--panel);
-  border: 1px solid var(--panel-border);
-  border-radius: 1.25rem;
-  /* no backdrop-filter: html-to-image smears it into a blur band on export,
-     and it's invisible over the solid background anyway */
+  border: 3px solid var(--panel-border);
+  border-radius: 0;
 }
 
 .glow-text {
@@ -41,6 +61,29 @@ select:focus {
   outline: none;
 }
 
+.arcade-button {
+  border: 3px solid currentColor;
+  border-radius: 0;
+  transition: transform 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.arcade-button:not(:disabled):hover {
+  transform: translateY(3px);
+}
+
+.arcade-button:not(:disabled):active {
+  transform: translateY(5px);
+}
+
+.rounded,
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl,
+.rounded-full {
+  border-radius: 0 !important;
+}
+
 @keyframes pulse-ring {
   0%, 100% { transform: scale(0.96); opacity: 0.65; }
   50% { transform: scale(1.06); opacity: 0.25; }
@@ -48,4 +91,4 @@ select:focus {
 .pulse-ring { animation: pulse-ring 1.8s ease-in-out infinite; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.24); border-radius: 0; }

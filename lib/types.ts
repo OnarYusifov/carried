@@ -1,4 +1,25 @@
-export type Bucket = "carried" | "got_carried" | "dragged" | "costed";
+export type Bucket = "carried" | "got_carried" | "dragged" | "costed" | "neutral";
+export type MetricKey = "acs" | "kd" | "damage_delta" | "kast";
+export type MetricVote = "above" | "neutral" | "below";
+export type PerformanceState = "above" | "neutral" | "below";
+
+export interface MetricComparison {
+  metric: MetricKey;
+  label: string;
+  value: number;
+  teammate_mean: number;
+  teammate_median: number;
+  vote: MetricVote;
+  vote_value: -1 | 0 | 1;
+}
+
+export interface PerformanceDebug {
+  metrics: Record<MetricKey, number>;
+  comparisons: MetricComparison[];
+  score: number;
+  state: PerformanceState;
+  label: string;
+}
 
 export interface BucketStat {
   n: number;
@@ -16,9 +37,14 @@ export interface CostGame {
   hs: number;
   deaths: number;
   dpr: number;
+  damage_delta: number;
+  kast: number;
   acs_vs_team: number;
   rr: number | null;
+  expected_win_rr: number;
+  rr_swing: number;
   verdict: string;
+  performance: PerformanceDebug;
 }
 
 export interface AnalysisResult {
@@ -31,20 +57,26 @@ export interface AnalysisResult {
   wins_split: {
     carried: number;
     got_carried: number;
+    neutral: number;
     carried_pct: number;
     got_carried_pct: number;
+    neutral_pct: number;
   };
   losses_split: {
     costed: number;
     dragged: number;
+    neutral: number;
     costed_pct: number;
     dragged_pct: number;
+    neutral_pct: number;
   };
   controllable: { games: number; won: number; lost: number; winrate: number };
   rr_economy: { win: number; loss: number; break_even: number };
   sim: {
     rr_left: number; // RR cost of all your costed games (backward, static)
     per_game_swing: number; // ~ avgWin + |avgLoss|
+    expected_win_rr: number;
+    expected_win_rr_source: string;
     realistic: {
       flips: number; // ~ half your thrown games
       rr: number;
@@ -75,8 +107,11 @@ export interface GameRow {
   kda: string;
   kd: number;
   hs: number;
+  damage_delta: number;
+  kast: number;
   bucket: Bucket;
   rr: number | null;
+  performance: PerformanceDebug;
 }
 
 export interface EloPoint {
@@ -101,6 +136,8 @@ export interface MatchPlayer {
   deaths: number;
   assists: number;
   kd: number;
+  damage_delta: number;
+  kast: number;
   hs: number;
   party_label: string;
 }
@@ -119,6 +156,7 @@ export interface MatchDetail {
   blue_rounds: number;
   players: MatchPlayer[];
   me: MatchPlayer | null;
+  performance: PerformanceDebug | null;
 }
 
 export type ProgressEvent =

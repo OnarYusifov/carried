@@ -43,7 +43,7 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
           <div
             key={i}
             data-card
-            className="rounded-xl border border-rose-500/15 bg-rose-500/[0.03] p-4 opacity-0"
+            className="border-2 border-rose-300/50 bg-rose-500/[0.04] p-4 opacity-0"
           >
             <div className="flex items-center justify-between">
               <div className="font-semibold">
@@ -55,16 +55,18 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
             <div className="mt-2 grid grid-cols-4 gap-2 text-center">
               <Metric label="ACS" value={g.acs} />
               <Metric label="K/D/A" value={g.kda} />
-              <Metric label="deaths/rd" value={g.dpr} highlight={g.dpr >= 0.8} />
-              <Metric label="HS%" value={`${g.hs}`} highlight={g.hs < 25} />
+              <Metric label="DD/rd" value={g.damage_delta} highlight={g.damage_delta < 0} />
+              <Metric label="KAST" value={`${g.kast}%`} highlight={g.kast < 70} />
             </div>
             <p className="mt-3 text-xs text-white/55 leading-relaxed">
               <span className="text-rose-300 font-semibold">Why: </span>
-              {g.verdict}
+              {g.performance.comparisons
+                .map((c) => `${c.label} ${c.vote}`)
+                .join(", ")}
             </p>
             <div className="mt-1 text-[11px] text-white/30">
               {g.date}
-              {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""} · {g.acs_vs_team} ACS vs team
+              {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""} · +{g.rr_swing} RR swing
             </div>
           </div>
         ))}

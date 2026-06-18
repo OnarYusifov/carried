@@ -1,7 +1,20 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers } from "./cache";
-import type { AnalysisResult, Bucket, CostGame, EloPoint, GameRow, MatchDetail, MatchPlayer } from "./types";
+import type {
+  AnalysisResult,
+  Bucket,
+  CostGame,
+  EloPoint,
+  GameRow,
+  MatchDetail,
+  MatchPlayer,
+  MetricComparison,
+  MetricKey,
+  MetricVote,
+  PerformanceDebug,
+  PerformanceState,
+} from "./types";
 
 const execFileP = promisify(execFile);
 
@@ -26,6 +39,8 @@ const TIERS: Record<number, string> = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const TRADE_WINDOW_MS = 5000;
 
 class NotFound extends Error {}
 
@@ -195,9 +210,115 @@ function hsPct(s: any): number {
 }
 
 interface Game {
-  match_id: string; started: number; date: string; map: string; result: "Win" | "Loss";
+  match_id: string; started: number; date: string; map: string; result: "Win" | "Loss" | "Draw";
   score: string; agent: string; acs: number; acs_vs_team: number; kda: string;
-  deaths: number; hs: number; bucket: Bucket;
+  deaths: number; hs: number; kd: number; damage_delta: number; kast: number;
+  bucket: Bucket; performance: PerformanceDebug;
+}
+
+function median(xs: number[]): number {
+  const sorted = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function mean(xs: number[]): number {
+  return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0;
+}
+
+function metricVote(value: number, teammateMean: number, teammateMedian: number): { vote: MetricVote; value: -1 | 0 | 1 } {
+  if (value > teammateMean && value > teammateMedian) return { vote: "above", value: 1 };
+  if (value < teammateMean && value < teammateMedian) return { vote: "below", value: -1 };
+  return { vote: "neutral", value: 0 };
+}
+
+function bucketFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): Bucket {
+  if (state === "neutral" || result === "Draw") return "neutral";
+  if (result === "Win" && state === "above") return "carried";
+  if (result === "Win" && state === "below") return "got_carried";
+  if (result === "Loss" && state === "above") return "dragged";
+  return "costed";
+}
+
+function labelFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): string {
+  if (state === "neutral" || result === "Draw") return "Neutral";
+  if (result === "Win" && state === "above") return "You carried";
+  if (result === "Win" && state === "below") return "Got carried";
+  if (result === "Loss" && state === "above") return "Dragged down";
+  return "You costed it";
+}
+
+function getAssistPuuid(a: any): string {
+  return a?.assistant_puuid || a?.puuid || a?.player_puuid || "";
+}
+
+function kastPct(data: any, player: any, rounds: number): number {
+  const kills = Array.isArray(data.kills) ? data.kills : [];
+  if (!rounds) return 0;
+  let kastRounds = 0;
+  for (let round = 0; round < rounds; round++) {
+    const roundKills = kills.filter((k: any) => k.round === round);
+    const killed = roundKills.some((k: any) => k.killer_puuid === player.puuid);
+    const assisted = roundKills.some((k: any) =>
+      Array.isArray(k.assistants) && k.assistants.some((a: any) => getAssistPuuid(a) === player.puuid),
+    );
+    const death = roundKills.find((k: any) => k.victim_puuid === player.puuid);
+    const survived = !death;
+    const traded = !!death && roundKills.some((k: any) =>
+      k.killer_team === player.team &&
+      k.victim_puuid === death.killer_puuid &&
+      k.kill_time_in_round >= death.kill_time_in_round &&
+      k.kill_time_in_round - death.kill_time_in_round <= TRADE_WINDOW_MS,
+    );
+    if (killed || assisted || survived || traded) kastRounds++;
+  }
+  return r1((kastRounds / rounds) * 100);
+}
+
+function playerMetrics(data: any, p: any, rounds: number): Record<MetricKey, number> {
+  const s = p.stats || {};
+  return {
+    acs: r1((s.score || 0) / Math.max(1, rounds)),
+    kd: r2((s.kills || 0) / Math.max(1, s.deaths || 0)),
+    damage_delta: r1(((p.damage_made || 0) - (p.damage_received || 0)) / Math.max(1, rounds)),
+    kast: kastPct(data, p, rounds),
+  };
+}
+
+function classifyPerformance(data: any, me: any, teammates: any[], rounds: number, result: "Win" | "Loss" | "Draw"): PerformanceDebug {
+  const mine = playerMetrics(data, me, rounds);
+  const teammateMetrics = teammates.map((p) => playerMetrics(data, p, rounds));
+  const defs: { key: MetricKey; label: string }[] = [
+    { key: "acs", label: "ACS" },
+    { key: "kd", label: "K/D" },
+    { key: "damage_delta", label: "Damage delta/round" },
+    { key: "kast", label: "KAST" },
+  ];
+  const comparisons: MetricComparison[] = defs.map(({ key, label }) => {
+    const values = teammateMetrics.map((m) => m[key]);
+    const teammate_mean = mean(values);
+    const teammate_median = median(values);
+    const vote = metricVote(mine[key], teammate_mean, teammate_median);
+    return {
+      metric: key,
+      label,
+      value: mine[key],
+      teammate_mean: r1(teammate_mean),
+      teammate_median: r1(teammate_median),
+      vote: vote.vote,
+      vote_value: vote.value,
+    };
+  });
+  const score = comparisons.reduce((s, c) => s + c.vote_value, 0);
+  const state: PerformanceState = score >= 2 ? "above" : score <= -2 ? "below" : "neutral";
+  return {
+    metrics: mine,
+    comparisons,
+    score,
+    state,
+    label: labelFor(result, state),
+  };
 }
 
 function parseMatch(data: any, puuid: string): Game | null {
@@ -211,6 +332,7 @@ function parseMatch(data: any, puuid: string): Game | null {
   const opp = myTeam === "Red" ? "Blue" : "Red";
   const teams = data.teams;
   const won = !!teams[myTeam.toLowerCase()].has_won;
+  const result: "Win" | "Loss" | "Draw" = teams.red.rounds_won === teams.blue.rounds_won ? "Draw" : won ? "Win" : "Loss";
   const myR = teams[myTeam.toLowerCase()].rounds_won;
   const oppR = teams[opp.toLowerCase()].rounds_won;
 
@@ -218,13 +340,8 @@ function parseMatch(data: any, puuid: string): Game | null {
   const mates = players.filter((p) => p.team === myTeam && p.puuid !== puuid);
   const myAcs = r1(acs(me));
   const teamAvg = mates.length ? r1(mates.reduce((s, t) => s + acs(t), 0) / mates.length) : 0;
-  const above = myAcs > teamAvg;
-
-  let bucket: Bucket;
-  if (won && !above) bucket = "got_carried";
-  else if (!won && above) bucket = "dragged";
-  else if (won && above) bucket = "carried";
-  else bucket = "costed";
+  const performance = classifyPerformance(data, me, mates, rounds, result);
+  const bucket = bucketFor(result, performance.state);
 
   const s = me.stats;
   const started = md.game_start || 0;
@@ -233,7 +350,7 @@ function parseMatch(data: any, puuid: string): Game | null {
     started,
     date: started ? new Date(started * 1000).toISOString().slice(0, 16).replace("T", " ") : "",
     map: md.map || "",
-    result: won ? "Win" : "Loss",
+    result,
     score: `${myR}-${oppR}`,
     agent: me.character,
     acs: myAcs,
@@ -241,7 +358,11 @@ function parseMatch(data: any, puuid: string): Game | null {
     kda: `${s.kills}/${s.deaths}/${s.assists}`,
     deaths: s.deaths,
     hs: hsPct(s),
+    kd: performance.metrics.kd,
+    damage_delta: performance.metrics.damage_delta,
+    kast: performance.metrics.kast,
     bucket,
+    performance,
   };
 }
 
@@ -253,6 +374,20 @@ function eloToRank(elo: number): [string, number] {
   // the Immortal range from Immortal 1), e.g. 2484 -> "Radiant 384 RR".
   if (tier >= 27) return ["Radiant", elo - 2100];
   return [TIERS[tier] ?? `tier${tier}`, rr];
+}
+
+function fallbackWinRr(rank: string): number {
+  const r = rank.toLowerCase();
+  if (r.includes("radiant")) return 10;
+  if (r.includes("immortal")) return 14;
+  if (r.includes("ascendant")) return 18;
+  if (r.includes("platinum") || r.includes("diamond")) return 20;
+  if (r.includes("iron") || r.includes("bronze") || r.includes("silver") || r.includes("gold")) return 22;
+  return 20;
+}
+
+function rrMedian(xs: number[]): number {
+  return r1(median(xs));
 }
 
 function verdictFor(g: Game): { kd: number; dpr: number; verdict: string } {
@@ -362,28 +497,47 @@ export async function analyzeProfile(
   const rrById = new Map<string, number>(combined.map((c) => [c.id, c.rr]));
   const winsRR = combined.filter((c) => c.rr > 0).map((c) => c.rr);
   const lossRR = combined.filter((c) => c.rr < 0).map((c) => c.rr);
-  const avgWin = winsRR.length ? r1(winsRR.reduce((a, b) => a + b, 0) / winsRR.length) : 20;
-  const avgLoss = lossRR.length ? r1(lossRR.reduce((a, b) => a + b, 0) / lossRR.length) : -20;
   const cur = mmr[0] || {};
   const curElo = cur.elo || 0;
   const curRank = cur.currenttierpatched || "Unranked";
   const curRR = cur.ranking_in_tier || 0;
   const card = cur.images?.small ?? null;
+  const currentWindowWinRR = games
+    .filter((g) => g.result === "Win")
+    .map((g) => rrById.get(g.match_id) ?? 0)
+    .filter((rr) => rr > 0);
+  const fallbackRR = fallbackWinRr(curRank);
+  const expectedWinRR = currentWindowWinRR.length >= 3
+    ? rrMedian(currentWindowWinRR)
+    : winsRR.length
+      ? rrMedian(winsRR)
+      : fallbackRR;
+  const expectedWinSource = currentWindowWinRR.length >= 3
+    ? "same Act median"
+    : winsRR.length
+      ? "stored Redis ledger median"
+      : `rank fallback (${curRank || "unknown"})`;
+  const avgWin = expectedWinRR;
+  const avgLoss = lossRR.length ? -rrMedian(lossRR.map(Math.abs)) : -fallbackRR;
 
   const n = games.length;
   const wins = games.filter((g) => g.result === "Win").length;
-  const losses = n - wins;
+  const losses = games.filter((g) => g.result === "Loss").length;
   const count = (b: Bucket) => games.filter((g) => g.bucket === b).length;
   const carried = count("carried");
   const got_carried = count("got_carried");
   const dragged = count("dragged");
   const costed = count("costed");
+  const neutral = count("neutral");
+  const neutralWins = games.filter((g) => g.result === "Win" && g.bucket === "neutral").length;
+  const neutralLosses = games.filter((g) => g.result === "Loss" && g.bucket === "neutral").length;
   const hands = carried + costed;
   const pc = (x: number) => (n ? r1((x / n) * 100) : 0);
 
   const costRaw = games.filter((g) => g.bucket === "costed");
   // backward, static: total RR these costed games cost you (vs having won them)
-  const rrLeft = Math.round(costRaw.reduce((s, g) => s + (avgWin - (rrById.get(g.match_id) ?? avgLoss)), 0));
+  const rrSwingFor = (g: Game) => Math.round(Math.abs(rrById.get(g.match_id) ?? avgLoss) + expectedWinRR);
+  const rrLeft = costRaw.reduce((s, g) => s + rrSwingFor(g), 0);
   const perGameSwing = Math.round((avgWin + Math.abs(avgLoss)) * 10) / 10;
   const breakEven = Math.round((Math.abs(avgLoss) / (avgWin + Math.abs(avgLoss))) * 100) || 50;
   // realistic forward projection: fix HALF your thrown games (you improve, not perfection)
@@ -398,10 +552,16 @@ export async function analyzeProfile(
     .sort((a, b) => b.started - a.started)
     .map((g) => {
       const v = verdictFor(g);
+      const rr = rrById.get(g.match_id) ?? null;
       return {
         date: g.date, map: g.map, agent: g.agent, score: g.score, acs: g.acs,
         kda: g.kda, kd: v.kd, hs: g.hs, deaths: g.deaths, dpr: v.dpr,
-        acs_vs_team: g.acs_vs_team, rr: rrById.get(g.match_id) ?? null, verdict: v.verdict,
+        damage_delta: g.damage_delta, kast: g.kast,
+        acs_vs_team: g.acs_vs_team, rr,
+        expected_win_rr: expectedWinRR,
+        rr_swing: rrSwingFor(g),
+        verdict: v.verdict,
+        performance: g.performance,
       };
     });
 
@@ -413,8 +573,10 @@ export async function analyzeProfile(
       return {
         id: g.match_id, ts: g.started, date: g.date, map: g.map, agent: g.agent,
         result: g.result, score: g.score, acs: g.acs, kda: g.kda,
-        kd: Math.round((k / Math.max(1, d)) * 100) / 100, hs: g.hs, bucket: g.bucket,
+        kd: Math.round((k / Math.max(1, d)) * 100) / 100, hs: g.hs,
+        damage_delta: g.damage_delta, kast: g.kast, bucket: g.bucket,
         rr: rrById.get(g.match_id) ?? null,
+        performance: g.performance,
       };
     });
 
@@ -443,22 +605,27 @@ export async function analyzeProfile(
       got_carried: { n: got_carried, pct: pc(got_carried) },
       dragged: { n: dragged, pct: pc(dragged) },
       costed: { n: costed, pct: pc(costed) },
+      neutral: { n: neutral, pct: pc(neutral) },
     },
     wins_split: {
-      carried, got_carried,
+      carried, got_carried, neutral: neutralWins,
       carried_pct: wins ? Math.round((carried / wins) * 100) : 0,
       got_carried_pct: wins ? Math.round((got_carried / wins) * 100) : 0,
+      neutral_pct: wins ? Math.round((neutralWins / wins) * 100) : 0,
     },
     losses_split: {
-      costed, dragged,
+      costed, dragged, neutral: neutralLosses,
       costed_pct: losses ? Math.round((costed / losses) * 100) : 0,
       dragged_pct: losses ? Math.round((dragged / losses) * 100) : 0,
+      neutral_pct: losses ? Math.round((neutralLosses / losses) * 100) : 0,
     },
     controllable: { games: hands, won: carried, lost: costed, winrate: hands ? Math.round((carried / hands) * 100) : 0 },
     rr_economy: { win: avgWin, loss: avgLoss, break_even: breakEven },
     sim: {
       rr_left: rrLeft,
       per_game_swing: perGameSwing,
+      expected_win_rr: expectedWinRR,
+      expected_win_rr_source: expectedWinSource,
       realistic: {
         flips: realisticFlips,
         rr: realisticRR,
@@ -520,18 +687,13 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
 
   const acs = (p: any) => (rounds ? p.stats.score / rounds : 0);
   const mates = players.filter((p) => p.team === myTeam && p.puuid !== puuid);
-  const myAcs = me ? r1(acs(me)) : 0;
-  const teamAvg = mates.length ? mates.reduce((s, t) => s + acs(t), 0) / mates.length : 0;
-  const above = myAcs > teamAvg;
-  let bucket: Bucket;
-  if (won && !above) bucket = "got_carried";
-  else if (!won && above) bucket = "dragged";
-  else if (won && above) bucket = "carried";
-  else bucket = "costed";
+  const performance = me ? classifyPerformance(data, me, mates, rounds, result) : null;
+  const bucket = performance ? bucketFor(result, performance.state) : "neutral";
 
   const labels = partyLabels(players);
   const toPlayer = (p: any): MatchPlayer => {
     const s = p.stats;
+    const metrics = playerMetrics(data, p, rounds);
     return {
       name: p.name, tag: p.tag, team: p.team,
       side: p.team === myTeam ? "Ally" : "Enemy",
@@ -539,6 +701,8 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
       agent: p.character, rank: p.currenttier_patched || "",
       acs: r1(acs(p)), kills: s.kills, deaths: s.deaths, assists: s.assists,
       kd: Math.round((s.kills / Math.max(1, s.deaths)) * 100) / 100,
+      damage_delta: metrics.damage_delta,
+      kast: metrics.kast,
       hs: hsPct(s), party_label: labels.get(p.party_id) || "-",
     };
   };
@@ -552,6 +716,7 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
     rounds, score: `${myR}-${oppR}`, result, bucket, my_team: myTeam,
     red_rounds: redR, blue_rounds: blueR,
     players: ordered, me: me ? toPlayer(me) : null,
+    performance,
   };
 }
 
