@@ -4,7 +4,7 @@ import anime from "animejs";
 import { useEffect, useRef } from "react";
 import type { EloPoint } from "@/lib/types";
 
-export default function EloChart({ series }: { series: EloPoint[] }) {
+export default function EloChart({ series, hasGaps }: { series: EloPoint[]; hasGaps?: boolean }) {
   const lineRef = useRef<SVGPathElement>(null);
   const areaRef = useRef<SVGPathElement>(null);
 
@@ -47,15 +47,17 @@ export default function EloChart({ series }: { series: EloPoint[] }) {
   const line = pts.map((p, i) => `${i ? "L" : "M"} ${x(i).toFixed(1)} ${y(p.elo).toFixed(1)}`).join(" ");
   const area = `${line} L ${x(pts.length - 1).toFixed(1)} ${H - pad} L ${x(0).toFixed(1)} ${H - pad} Z`;
 
-  const net = pts[pts.length - 1].elo - pts[0].elo;
+  const net = pts.reduce((sum, p) => sum + p.rr_change, 0);
   const last = pts[pts.length - 1];
 
   return (
     <div className="panel p-6">
       <div className="flex items-end justify-between mb-3">
         <div>
-          <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">Act RR trajectory</h2>
-          <p className="text-xs text-white/40 mt-1">last {pts.length} ranked games · now {last.rank}</p>
+          <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">Available RR history</h2>
+          <p className="text-xs text-white/40 mt-1">
+            {hasGaps ? `${pts.length} ranked games with RR data` : `latest ${pts.length} ranked games`} · now {last.rank}
+          </p>
         </div>
         <div className={`text-2xl font-extrabold ${net >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
           {net >= 0 ? "+" : ""}{net} RR

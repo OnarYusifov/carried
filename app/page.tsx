@@ -44,6 +44,7 @@ function normalizeResult(result: AnalysisResult): AnalysisResult {
       games: 0,
       chart_net_rr: 0,
       chart_games: 0,
+      has_rr_gaps: true,
       status: "flat",
       headline: "Your recent trajectory is mostly flat.",
       subhead: "Run a fresh analysis to calculate recent RR movement.",
@@ -355,7 +356,7 @@ export default function Home() {
           </div>
 
           <div data-noexport="true" className="space-y-6">
-            <EloChart series={result.elo_series} />
+            <EloChart series={result.elo_series} hasGaps={result.sim.trajectory.has_rr_gaps} />
             <MatchHistory result={result} />
             <CostGames result={result} />
             <p className="text-center text-xs text-white/30 pt-2">

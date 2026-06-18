@@ -84,6 +84,7 @@ export interface AnalysisResult {
       games: number;
       chart_net_rr: number;
       chart_games: number;
+      has_rr_gaps: boolean;
       status: "climbing" | "flat" | "falling";
       headline: string;
       subhead: string;

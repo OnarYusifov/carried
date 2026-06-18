@@ -42,7 +42,6 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const TRADE_WINDOW_MS = 5000;
 const TIE_NEUTRAL_STRENGTH_MARGIN = 2;
-const RECENT_FORM_GAMES = 20;
 const NEARBY_WIN_RADIUS = 5;
 const MIN_USABLE_RR_ESTIMATE_MATCHES = 3;
 const FLIP_PROBABILITY = {
@@ -173,6 +172,46 @@ async function harvestTracker(name: string, tag: string, stopBefore: number): Pr
   return out.filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
 }
 
+async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise<TMatch[]> {
+  const out: TMatch[] = [];
+  const seen = new Set<string>();
+  let repeatedPage = "";
+  for (let start = 0; ; start += 10) {
+    let page: any[];
+    try {
+      page = await henrikGet<any[]>(
+        `/v4/by-puuid/matches/${region}/pc/${encodeURIComponent(puuid)}?mode=competitive&size=10&start=${start}`,
+      );
+    } catch {
+      if (out.length) break;
+      throw new Error("Could not fetch Henrik match history.");
+    }
+    if (!Array.isArray(page) || !page.length) break;
+    const ids = page.map((m) => m?.metadata?.match_id || m?.metadata?.matchid || "").filter(Boolean);
+    const pageSig = ids.join("|");
+    if (!ids.length || pageSig === repeatedPage) break;
+    repeatedPage = pageSig;
+    let added = 0;
+    for (const raw of page) {
+      const data = normalizeMatch(raw);
+      const md = data.metadata;
+      const id = md.matchid;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      added++;
+      await setCached(id, data);
+      out.push({
+        id,
+        ts: md.game_start || 0,
+        season: md.season_id || "",
+        seasonName: raw?.metadata?.season?.short || md.season_id || "",
+      });
+    }
+    if (!added || page.length < 10) break;
+  }
+  return out.sort((a, b) => b.ts - a.ts);
+}
+
 /**
  * Fallback match-ID source: Henrik's stored-matches (official API, reachable
  * from any IP — unlike tracker.gg, which Cloudflare-blocks datacenter IPs).
@@ -217,10 +256,78 @@ async function harvestHenrikStored(
 
 async function getMatch(id: string): Promise<any> {
   const cached = await getCached(id);
-  if (cached) return cached;
-  const data = await henrikGet(`/v2/match/${id}`);
+  if (cached) return normalizeMatch(cached);
+  const data = normalizeMatch(await henrikGet(`/v2/match/${id}`));
   await setCached(id, data);
   return data;
+}
+
+function normalizeMatch(data: any): any {
+  if (!data?.metadata || data.metadata.matchid) return data;
+  const md = data.metadata;
+  const teamsArr = Array.isArray(data.teams) ? data.teams : [];
+  const red = teamsArr.find((t: any) => t.team_id === "Red") || {};
+  const blue = teamsArr.find((t: any) => t.team_id === "Blue") || {};
+  const roundsPlayed = (red.rounds?.won ?? 0) + (blue.rounds?.won ?? 0) || data.rounds?.length || 0;
+  const players = Array.isArray(data.players) ? data.players : [];
+  const normPlayers = players.map((p: any) => ({
+    puuid: p.puuid,
+    name: p.name,
+    tag: p.tag,
+    team: p.team_id,
+    party_id: p.party_id,
+    character: p.agent?.name || "",
+    currenttier: p.tier?.id ?? 0,
+    currenttier_patched: p.tier?.name || "",
+    damage_made: p.stats?.damage?.dealt ?? 0,
+    damage_received: p.stats?.damage?.received ?? 0,
+    player_card: p.customization?.card || "",
+    stats: {
+      score: p.stats?.score ?? 0,
+      kills: p.stats?.kills ?? 0,
+      deaths: p.stats?.deaths ?? 0,
+      assists: p.stats?.assists ?? 0,
+      headshots: p.stats?.headshots ?? 0,
+      bodyshots: p.stats?.bodyshots ?? 0,
+      legshots: p.stats?.legshots ?? 0,
+    },
+  }));
+  const kills = (Array.isArray(data.kills) ? data.kills : []).map((k: any) => ({
+    kill_time_in_round: k.time_in_round_in_ms ?? 0,
+    kill_time_in_match: k.time_in_match_in_ms ?? 0,
+    round: k.round ?? 0,
+    killer_puuid: k.killer?.puuid || "",
+    killer_display_name: k.killer ? `${k.killer.name}#${k.killer.tag}` : "",
+    killer_team: k.killer?.team || "",
+    victim_puuid: k.victim?.puuid || "",
+    victim_display_name: k.victim ? `${k.victim.name}#${k.victim.tag}` : "",
+    victim_team: k.victim?.team || "",
+    assistants: (k.assistants || []).map((a: any) => ({
+      assistant_puuid: a.puuid,
+      assistant_display_name: `${a.name}#${a.tag}`,
+      assistant_team: a.team,
+    })),
+  }));
+  return {
+    ...data,
+    metadata: {
+      ...md,
+      matchid: md.match_id,
+      map: md.map?.name || md.map || "",
+      game_start: md.started_at ? Date.parse(md.started_at) / 1000 : 0,
+      game_start_patched: md.started_at || "",
+      mode: md.queue?.name || "",
+      queue: md.queue?.id || "",
+      season_id: md.season?.short || md.season?.id || "",
+      rounds_played: roundsPlayed,
+    },
+    teams: {
+      red: { has_won: !!red.won, rounds_won: red.rounds?.won ?? 0, rounds_lost: red.rounds?.lost ?? 0 },
+      blue: { has_won: !!blue.won, rounds_won: blue.rounds?.won ?? 0, rounds_lost: blue.rounds?.lost ?? 0 },
+    },
+    players: { all_players: normPlayers },
+    kills,
+  };
 }
 
 function hsPct(s: any): number {
@@ -508,16 +615,18 @@ export async function analyzeProfile(
   await addPlayer(puuid, `${name}#${tag}`, region); // register for background RR polling
 
   step(0, 0, "Fetching match list…");
-  const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
-  const stop = Date.now() / 1000 - lookback * 86400;
-  // Primary: tracker.gg (complete). Fallback: Henrik stored-matches — works
-  // from datacenter IPs where Cloudflare blocks tracker.gg.
   let tmatches: TMatch[] = [];
   try {
-    tmatches = await harvestTracker(name, tag, stop);
+    tmatches = await harvestHenrikPuuidMatches(region, puuid);
   } catch {
-    step(0, 0, "tracker.gg blocked here — using Henrik match history…");
-    tmatches = await harvestHenrikStored(name, tag, region, stop);
+    const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
+    const stop = Date.now() / 1000 - lookback * 86400;
+    try {
+      tmatches = await harvestTracker(name, tag, stop);
+    } catch {
+      step(0, 0, "Henrik v4 unavailable — using fallback match history…");
+      tmatches = await harvestHenrikStored(name, tag, region, stop);
+    }
   }
   if (!tmatches.length) throw new Error("No competitive matches found for that Riot ID.");
   const season = tmatches[0].season;
@@ -579,19 +688,22 @@ export async function analyzeProfile(
   }
 
   const rrById = new Map<string, number>(combined.map((c) => [c.id, c.rr]));
+  const mmrById = new Map<string, MmrRec>(combined.map((c) => [c.id, c]));
   const winsRR = combined.filter((c) => c.rr > 0).map((c) => c.rr);
   const lossRR = combined.filter((c) => c.rr < 0).map((c) => c.rr);
-  const chartTrajectory = combined
-    .filter((c) => c.ts > 0 && typeof c.elo === "number")
-    .sort((a, b) => a.ts - b.ts)
-    .slice(-80);
-  const recentForm = chartTrajectory.slice(-RECENT_FORM_GAMES);
-  const chartNetRR = chartTrajectory.length >= 2
-    ? Math.round(chartTrajectory[chartTrajectory.length - 1].elo - chartTrajectory[0].elo)
-    : 0;
-  const recentNetRR = recentForm.length >= 2
-    ? Math.round(recentForm[recentForm.length - 1].elo - recentForm[0].elo)
-    : 0;
+  const rrHistoryNewest = tmatches
+    .map((m) => {
+      const rr = mmrById.get(m.id);
+      return rr && typeof rr.rr === "number" && typeof rr.elo === "number"
+        ? { ...rr, ts: rr.ts || m.ts }
+        : null;
+    })
+    .filter((c): c is MmrRec => !!c)
+    .sort((a, b) => b.ts - a.ts);
+  const chartTrajectory = [...rrHistoryNewest].sort((a, b) => a.ts - b.ts);
+  const recentNetRR = rrHistoryNewest.reduce((s, c) => s + c.rr, 0);
+  const chartNetRR = recentNetRR;
+  const hasRrGaps = rrHistoryNewest.length !== tmatches.length;
   const trajectoryStatus = recentNetRR > 20 ? "climbing" : recentNetRR < -20 ? "falling" : "flat";
   const trajectoryHeadline = trajectoryStatus === "climbing"
     ? "You are already climbing."
@@ -798,9 +910,10 @@ export async function analyzeProfile(
     sim: {
       trajectory: {
         net_rr: recentNetRR,
-        games: recentForm.length,
+        games: rrHistoryNewest.length,
         chart_net_rr: chartNetRR,
         chart_games: chartTrajectory.length,
+        has_rr_gaps: hasRrGaps,
         status: trajectoryStatus,
         headline: trajectoryHeadline,
         subhead: trajectorySubhead,

@@ -33,11 +33,15 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
 
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1.15fr_1fr]">
         <section className="border-2 border-white/15 bg-white/[0.02] p-5">
-          <div className="text-xs uppercase tracking-widest text-white/40">Recent form</div>
+          <div className="text-xs uppercase tracking-widest text-white/40">Available RR history</div>
           <div className={`mt-3 text-5xl font-extrabold ${statusColor}`}>
             <CountUp value={sim.trajectory.net_rr} prefix={rrPrefix(sim.trajectory.net_rr)} suffix=" RR" />
           </div>
-          <div className="mt-2 text-sm text-white/55">Last {sim.trajectory.games} ranked games</div>
+          <div className="mt-2 text-sm text-white/55">
+            {sim.trajectory.has_rr_gaps
+              ? `Across ${sim.trajectory.games} ranked games with RR data`
+              : `Across the latest ${sim.trajectory.games} ranked games`}
+          </div>
         </section>
 
         <section className="border-2 border-rose-300/60 bg-rose-500/[0.05] p-5">
