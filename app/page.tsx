@@ -79,6 +79,7 @@ export default function Home() {
       const dataUrl = await toPng(resultsRef.current, {
         pixelRatio: 2,
         cacheBust: true,
+        backgroundColor: "#101217",
         filter: (n) => !(n instanceof HTMLElement && n.dataset?.noexport === "true"),
       });
       const a = document.createElement("a");
@@ -243,7 +244,7 @@ export default function Home() {
             ref={resultsRef}
             className="space-y-6 p-0 sm:p-0"
             style={{
-              background: "transparent",
+              background: "#101217",
             }}
           >
             <div className="panel p-6 flex items-center gap-4">
