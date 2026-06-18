@@ -110,10 +110,15 @@ export interface AnalysisResult {
     target: {
       conversion_rate: number;
       conversions: number;
+      recovered_rr: number;
       projected_wins: number;
       projected_losses: number;
       projected_draws: number;
       projected_winrate: number;
+      from_rank: string;
+      from_rr: number;
+      projected_rank: string;
+      projected_rr: number;
     };
     theoretical: {
       max_swing: number;

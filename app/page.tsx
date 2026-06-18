@@ -70,12 +70,17 @@ function normalizeResult(result: AnalysisResult): AnalysisResult {
     target: {
       conversion_rate: 0.25,
       conversions: targetConversions,
+      recovered_rr: 0,
       projected_wins: totals.wins + targetConversions,
       projected_losses: totals.losses - targetConversions,
       projected_draws: totals.draws,
       projected_winrate: decidedGames
         ? Math.round(((totals.wins + targetConversions) / decidedGames) * 1000) / 10
         : 0,
+      from_rank: result.rank?.name ?? "Unranked",
+      from_rr: result.rank?.rr ?? 0,
+      projected_rank: result.rank?.name ?? "Unranked",
+      projected_rr: result.rank?.rr ?? 0,
     },
     theoretical: {
       max_swing: legacySim.rr_left ?? 0,

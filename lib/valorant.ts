@@ -696,6 +696,25 @@ export async function analyzeProfile(
   const hasRrEstimate = usableRecoveryRows.length >= MIN_USABLE_RR_ESTIMATE_MATCHES;
   const recoveryById = new Map(recoveryRows.map((r) => [r.game.match_id, r]));
   const targetConversions = Math.min(costed, Math.round(costed * TARGET_COSTED_LOSS_REDUCTION));
+  const medianKnownSwing = usableRecoveryRows.length
+    ? Math.round(median(usableRecoveryRows.map((r) => r.rrSwing || 0)))
+    : Math.round(Math.abs(avgLoss) + expectedWinRR);
+  const selectedTargetRows = [...recoveryRows]
+    .sort((a, b) => {
+      const flip = b.flip_probability - a.flip_probability;
+      if (flip) return flip;
+      const margin = a.game.round_margin - b.game.round_margin;
+      if (margin) return margin;
+      const severity = Math.abs(b.game.performance.score) - Math.abs(a.game.performance.score);
+      if (severity) return severity;
+      return Number(b.rrSwing != null) - Number(a.rrSwing != null);
+    })
+    .slice(0, targetConversions);
+  const targetRecoveredRR = selectedTargetRows.reduce(
+    (s, row) => s + (row.rrSwing ?? medianKnownSwing),
+    0,
+  );
+  const [projectedRank, projectedRR] = eloToRank(curElo + targetRecoveredRR);
   const projectedWins = wins + targetConversions;
   const projectedLosses = losses - targetConversions;
   const projectedWinrate = projectedWins + projectedLosses
@@ -808,10 +827,15 @@ export async function analyzeProfile(
       target: {
         conversion_rate: TARGET_COSTED_LOSS_REDUCTION,
         conversions: targetConversions,
+        recovered_rr: targetRecoveredRR,
         projected_wins: projectedWins,
         projected_losses: projectedLosses,
         projected_draws: draws,
         projected_winrate: projectedWinrate,
+        from_rank: curRank,
+        from_rr: curRR,
+        projected_rank: projectedRank,
+        projected_rr: projectedRR,
       },
       theoretical: {
         max_swing: theoreticalMaxSwing,

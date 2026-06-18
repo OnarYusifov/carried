@@ -65,6 +65,36 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
         </section>
       </div>
 
+      <section className="mt-4 border-2 border-emerald-300/60 bg-emerald-500/[0.05] p-5">
+        <div className="flex items-center text-xs uppercase tracking-widest text-white/45">
+          Your projected result
+          <Tooltip text="This is an RR-equivalent projection based on the selected improvement target. It is not a guaranteed reconstructed rank path." />
+        </div>
+        <div className="mt-4 grid grid-cols-1 items-center gap-4 md:grid-cols-[1fr_auto_1.25fr_auto]">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-white/35">Now</div>
+            <div className="mt-1 text-lg font-bold text-white/55">
+              {sim.target.from_rank} · {sim.target.from_rr} RR
+            </div>
+          </div>
+          <div className="text-3xl font-bold text-emerald-300">→</div>
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-emerald-300/80">Projected</div>
+            <div className="mt-1 text-3xl font-extrabold text-emerald-300">
+              {sim.target.projected_rank} · {sim.target.projected_rr} RR
+            </div>
+          </div>
+          <div className="md:text-right">
+            <div className="text-2xl font-extrabold text-emerald-300">
+              ≈+{sim.target.recovered_rr} RR
+            </div>
+            <div className="mt-1 text-sm text-white/55">
+              Clean up {sim.target.conversions} costed losses
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
         <SupportCard
           color="rose"
