@@ -47,7 +47,7 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
               data-row
               className="group grid grid-cols-[auto_1fr_auto] sm:grid-cols-[6px_120px_1fr_auto_auto_auto] items-center gap-3 border-2 border-white/15 bg-white/[0.02] px-3 py-2.5 transition opacity-0 hover:translate-y-0.5 hover:border-white/70 hover:bg-white/[0.08]"
             >
-              <span className="h-8 w-1.5 border border-white/50" style={{ background: win ? "#34d399" : "#fb7185" }} />
+              <span className="h-8 w-1.5 border-2 border-white/50" style={{ background: win ? "#34d399" : "#fb7185" }} />
 
               <div className="min-w-0">
                 <div className="font-semibold truncate">{g.map}</div>

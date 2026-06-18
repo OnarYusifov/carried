@@ -27,6 +27,7 @@ export interface BucketStat {
 }
 
 export interface CostGame {
+  id: string;
   date: string;
   map: string;
   agent: string;

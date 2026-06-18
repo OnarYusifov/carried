@@ -170,7 +170,7 @@ export default function Home() {
 
       {phase === "loading" && (
         <section className="mt-8 panel p-8 text-center">
-          <div className="mx-auto h-16 w-16 border-4 border-sky-300/70 pulse-ring" />
+          <div className="mx-auto h-16 w-16 border-2 border-sky-300/70 pulse-ring" />
           <p className="mt-5 text-lg">{progress.msg}</p>
           {progress.total > 0 && (
             <>
@@ -211,9 +211,9 @@ export default function Home() {
 
           <div
             ref={resultsRef}
-            className="space-y-6 border-4 border-white/80 p-5 sm:p-7"
+            className="space-y-6 p-0 sm:p-0"
             style={{
-              background: "#101217",
+              background: "transparent",
             }}
           >
             <div className="panel p-6 flex items-center gap-4">

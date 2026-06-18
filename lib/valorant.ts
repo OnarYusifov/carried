@@ -554,6 +554,7 @@ export async function analyzeProfile(
       const v = verdictFor(g);
       const rr = rrById.get(g.match_id) ?? null;
       return {
+        id: g.match_id,
         date: g.date, map: g.map, agent: g.agent, score: g.score, acs: g.acs,
         kda: g.kda, kd: v.kd, hs: g.hs, deaths: g.deaths, dpr: v.dpr,
         damage_delta: g.damage_delta, kast: g.kast,

@@ -58,7 +58,7 @@ function MatchInner() {
 
       {!data && !error && (
         <div className="mt-6 panel p-10 text-center">
-          <div className="mx-auto h-12 w-12 border-4 border-sky-300/70 pulse-ring" />
+          <div className="mx-auto h-12 w-12 border-2 border-sky-300/70 pulse-ring" />
           <p className="mt-4 text-white/60">Loading match…</p>
         </div>
       )}
@@ -155,9 +155,9 @@ function Scoreboard({ side, players }: { side: "Ally" | "Enemy"; players: MatchP
                   {p.name || "Hidden"}
                   <span className="text-white/35">#{p.tag || "?"}</span>
                 </span>
-                {p.is_me && <span className="text-[10px] border border-sky-300 bg-sky-400/20 text-sky-300 px-1.5 py-0.5 font-bold">YOU</span>}
+                {p.is_me && <span className="text-[10px] border-2 border-sky-300 bg-sky-400/20 text-sky-300 px-1.5 py-0.5 font-bold">YOU</span>}
                 {p.party_label !== "-" && (
-                  <span className="text-[10px] border border-white/30 bg-white/10 text-white/60 px-1.5 py-0.5 font-bold">{p.party_label}</span>
+                  <span className="text-[10px] border-2 border-white/30 bg-white/10 text-white/60 px-1.5 py-0.5 font-bold">{p.party_label}</span>
                 )}
               </div>
               <div className="text-xs text-white/40 truncate">{p.agent}{p.rank ? ` · ${p.rank}` : ""}</div>

@@ -1,12 +1,14 @@
 "use client";
 
 import anime from "animejs";
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { AnalysisResult } from "@/lib/types";
 
 export default function CostGames({ result }: { result: AnalysisResult }) {
   const wrap = useRef<HTMLDivElement>(null);
   const games = result.cost_games;
+  const q = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
 
   useEffect(() => {
     if (!wrap.current) return;
@@ -28,7 +30,7 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
       </div>
     );
 
-  const avgDeaths = (games.reduce((s, g) => s + g.deaths, 0) / games.length).toFixed(1);
+  const rrTotal = games.reduce((s, g) => s + g.rr_swing, 0);
 
   return (
     <div>
@@ -36,14 +38,15 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
         <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">
           The {games.length} games you costed
         </h2>
-        <span className="text-xs text-white/40">avg {avgDeaths} deaths/game</span>
+        <span className="text-xs text-white/40">+{rrTotal} RR swing</span>
       </div>
       <div ref={wrap} className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {games.map((g, i) => (
-          <div
+          <Link
             key={i}
+            href={`/match/${g.id}?${q}`}
             data-card
-            className="border-2 border-rose-300/50 bg-rose-500/[0.04] p-4 opacity-0"
+            className="block border-2 border-rose-300/50 bg-rose-500/[0.04] p-4 opacity-0 transition hover:translate-y-0.5 hover:border-rose-200 hover:bg-rose-500/[0.08]"
           >
             <div className="flex items-center justify-between">
               <div className="font-semibold">
@@ -68,7 +71,7 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
               {g.date}
               {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""} · +{g.rr_swing} RR swing
             </div>
-          </div>
+          </Link>
         ))}
       </div>
     </div>

@@ -87,7 +87,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
             className="border-2 border-white/15 bg-white/[0.02] p-3 transition hover:translate-y-0.5 hover:border-white/70 hover:bg-white/[0.06]"
           >
             <div className="flex items-center gap-2">
-              <span className="h-3 w-3 border border-white/60" style={{ background: s.hex }} />
+              <span className="h-3 w-3 border-2 border-white/60" style={{ background: s.hex }} />
               <span className="font-semibold">{s.label}</span>
               <span className="ml-auto text-lg font-bold" style={{ color: s.hex }}>
                 <CountUp value={result.buckets[s.key].pct} decimals={0} suffix="%" delay={300 + i * 100} />

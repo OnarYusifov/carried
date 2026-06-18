@@ -60,21 +60,21 @@ function Bar({
       </div>
       <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 border border-white/60" style={{ background: leftColor }} />
+          <span className="h-2.5 w-2.5 border-2 border-white/60" style={{ background: leftColor }} />
           <span className="font-semibold">{leftLabel}</span>
           <span className="text-white/50">
             {left} · {leftPct}%
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 border border-white/60" style={{ background: middleColor }} />
+          <span className="h-2.5 w-2.5 border-2 border-white/60" style={{ background: middleColor }} />
           <span className="font-semibold">{middleLabel}</span>
           <span className="text-white/50">
             {middle} · {middlePct}%
           </span>
         </div>
         <div className="flex items-center gap-2 sm:justify-end">
-          <span className="h-2.5 w-2.5 border border-white/60" style={{ background: rightColor }} />
+          <span className="h-2.5 w-2.5 border-2 border-white/60" style={{ background: rightColor }} />
           <span className="font-semibold">{rightLabel}</span>
           <span className="text-white/50">
             {right} · {rightPct}%
