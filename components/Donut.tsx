@@ -15,7 +15,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
   const total = result.totals.games || 1;
 
   const segs = BUCKETS.map((b) => {
-    const n = result.buckets[b.key].n;
+    const n = result.buckets[b.key]?.n ?? 0;
     return { ...b, n, frac: n / total };
   });
 
@@ -91,7 +91,7 @@ export default function Donut({ result }: { result: AnalysisResult }) {
               <span className="h-3 w-3 border-2 border-white/60" style={{ background: s.hex }} />
               <span className="font-semibold">{s.label}</span>
               <span className="ml-auto text-lg font-bold" style={{ color: s.hex }}>
-                <CountUp value={result.buckets[s.key].pct} decimals={0} suffix="%" delay={300 + i * 100} />
+                <CountUp value={result.buckets[s.key]?.pct ?? 0} decimals={0} suffix="%" delay={300 + i * 100} />
               </span>
             </div>
             <p className="mt-1 text-xs text-white/45">

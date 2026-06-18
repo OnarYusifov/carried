@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import type { AnalysisResult, ProgressEvent } from "@/lib/types";
+import { BUCKETS } from "@/lib/colors";
 import Donut from "@/components/Donut";
 import WinLossSplit from "@/components/WinLossSplit";
 import RankSim from "@/components/RankSim";
@@ -12,6 +13,31 @@ import MatchHistory from "@/components/MatchHistory";
 
 type Phase = "idle" | "loading" | "done" | "error";
 const REGIONS = ["auto", "eu", "na", "ap", "kr", "latam", "br"];
+
+function normalizeResult(result: AnalysisResult): AnalysisResult {
+  const buckets = { ...result.buckets };
+  for (const b of BUCKETS) {
+    buckets[b.key] ||= { n: 0, pct: 0 };
+  }
+  const winsSplitDefaults = {
+    neutral: 0,
+    neutral_pct: 0,
+  };
+  const winsSplit = { ...winsSplitDefaults, ...result.wins_split };
+  const lossesSplitDefaults = {
+    neutral: 0,
+    neutral_pct: 0,
+  };
+  const lossesSplit = { ...lossesSplitDefaults, ...result.losses_split };
+  const totals = { ...{ draws: 0 }, ...result.totals };
+  return {
+    ...result,
+    buckets,
+    totals,
+    wins_split: winsSplit,
+    losses_split: lossesSplit,
+  };
+}
 
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("idle");
@@ -32,11 +58,13 @@ export default function Home() {
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (saved?.result) {
+        const restored = normalizeResult(saved.result as AnalysisResult);
         setRiot(saved.riot || "");
         setRegion(saved.region || "auto");
-        setResult(saved.result as AnalysisResult);
+        setResult(restored);
         setPhase("done");
         finished.current = true;
+        sessionStorage.setItem("carried:last", JSON.stringify({ ...saved, result: restored }));
       }
     } catch {
       /* ignore */
@@ -87,14 +115,15 @@ export default function Home() {
       const data = JSON.parse(ev.data) as ProgressEvent;
       if (data.type === "progress") setProgress({ done: data.done, total: data.total, msg: data.msg });
       else if (data.type === "result") {
+        const normalized = normalizeResult(data.result);
         finished.current = true;
-        setResult(data.result);
+        setResult(normalized);
         setPhase("done");
         es.close();
         try {
           sessionStorage.setItem(
             "carried:last",
-            JSON.stringify({ riot: id, region, result: data.result }),
+            JSON.stringify({ riot: id, region, result: normalized }),
           );
         } catch {
           /* sessionStorage may be unavailable */
