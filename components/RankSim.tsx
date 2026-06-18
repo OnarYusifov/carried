@@ -24,12 +24,15 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
 
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="border-2 border-white/15 bg-white/[0.02] p-4">
-          <div className="text-xs uppercase tracking-widest text-white/40">Actual trajectory</div>
+          <div className="text-xs uppercase tracking-widest text-white/40">Recent form</div>
           <div className={`mt-2 text-4xl font-extrabold ${trajectoryTone}`}>
             <CountUp value={sim.trajectory.net_rr} prefix={sim.trajectory.net_rr > 0 ? "+" : ""} suffix=" RR" />
           </div>
           <div className="mt-2 text-sm text-white/55">
             over the last {sim.trajectory.games} ranked games
+          </div>
+          <div className="mt-1 text-xs text-white/35">
+            Act RR trajectory: {sim.trajectory.chart_net_rr >= 0 ? "+" : ""}{sim.trajectory.chart_net_rr} RR over {sim.trajectory.chart_games} games with RR history
           </div>
           <div className="mt-4 text-xs text-white/40">
             Current: {rank.name}, {rank.rr} RR
@@ -111,9 +114,14 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
             The model estimates the equivalent of approximately {recoverableGames} result flips across {sim.leak.costed_losses} costed losses.
           </div>
           {sim.recovery.has_rr_estimate ? (
-            <div className="mt-3 text-sm text-white/60">
-              ≈ +{sim.recovery.estimated_historical_rr} historical RR-equivalent
-            </div>
+            <>
+              <div className="mt-3 text-sm text-white/60">
+                ≈ +{sim.recovery.estimated_historical_rr} historical RR-equivalent
+              </div>
+              <div className="mt-1 text-xs text-white/35">
+                Based on the {sim.recovery.usable_rr_matches} of {sim.leak.costed_losses} costed losses with available RR history.
+              </div>
+            </>
           ) : (
             <div className="mt-3 text-sm text-white/45">
               ≈ {sim.recovery.recoverable_games_per_20} recoverable games per 20 decided games
@@ -130,7 +138,13 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
             <CountUp value={sim.theoretical.max_swing} prefix="+" suffix=" RR" />
           </div>
           <div className="mt-2 text-sm text-white/55">
-            Based on {sim.theoretical.usable_rr_matches} of {sim.leak.costed_losses} costed losses with available RR history.
+            maximum known swing
+          </div>
+          <div className="mt-2 text-sm text-white/55">
+            If all {sim.theoretical.usable_rr_matches} costed losses with available RR history had become wins.
+          </div>
+          <div className="mt-1 text-xs text-white/35">
+            Coverage: {sim.theoretical.usable_rr_matches} of {sim.leak.costed_losses} costed losses.
           </div>
         </section>
       </div>

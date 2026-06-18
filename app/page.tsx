@@ -44,6 +44,8 @@ function normalizeResult(result: AnalysisResult): AnalysisResult {
         trajectory: {
           net_rr: 0,
           games: 0,
+          chart_net_rr: 0,
+          chart_games: 0,
           status: "flat",
           headline: "Your recent trajectory is mostly flat.",
           subhead: "Run a fresh analysis to calculate recent RR movement.",

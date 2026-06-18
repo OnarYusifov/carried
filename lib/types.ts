@@ -82,6 +82,8 @@ export interface AnalysisResult {
     trajectory: {
       net_rr: number;
       games: number;
+      chart_net_rr: number;
+      chart_games: number;
       status: "climbing" | "flat" | "falling";
       headline: string;
       subhead: string;

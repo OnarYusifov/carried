@@ -54,7 +54,7 @@ export default function EloChart({ series }: { series: EloPoint[] }) {
     <div className="panel p-6">
       <div className="flex items-end justify-between mb-3">
         <div>
-          <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">Recent RR trajectory</h2>
+          <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">Act RR trajectory</h2>
           <p className="text-xs text-white/40 mt-1">last {pts.length} ranked games · now {last.rank}</p>
         </div>
         <div className={`text-2xl font-extrabold ${net >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
