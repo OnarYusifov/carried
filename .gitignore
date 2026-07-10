@@ -46,3 +46,13 @@ next-env.d.ts
 /sse.txt
 /page.html
 /swagger.html
+
+# Backend Python files
+cache.db
+*.xlsx
+*.lastrun.json
+__pycache__/
+*.pyc
+core_err.log
+core_out.json
+carried.zip

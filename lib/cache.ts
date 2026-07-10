@@ -13,6 +13,8 @@ import Redis from "ioredis";
 const PREFIX = "m:";
 const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days (matches are immutable)
 const DIR = path.join(process.cwd(), ".cache", "matches");
+const PROFILE_DIR = path.join(process.cwd(), ".cache", "profiles");
+const PLAYER_FILE = path.join(process.cwd(), ".cache", "players.json");
 
 let redis: Redis | null = null;
 let initialized = false;
@@ -82,9 +84,20 @@ export async function getMmr(puuid: string): Promise<Record<string, string>> {
  *  their RR before it scrolls off Henrik's window. Hash `players`: puuid -> {riot,region}. */
 export async function addPlayer(puuid: string, riot: string, region: string): Promise<void> {
   const r = getRedis();
-  if (!r) return;
+  if (r) {
+    try {
+      await r.hset("players", { [puuid]: JSON.stringify({ riot, region }) });
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
   try {
-    await r.hset("players", { [puuid]: JSON.stringify({ riot, region }) });
+    await fs.mkdir(path.dirname(PLAYER_FILE), { recursive: true });
+    let players: Record<string, { riot: string; region: string }> = {};
+    try { players = JSON.parse(await fs.readFile(PLAYER_FILE, "utf-8")); } catch { /* first write */ }
+    players[puuid] = { riot, region };
+    await fs.writeFile(PLAYER_FILE, JSON.stringify(players), "utf-8");
   } catch {
     /* ignore */
   }
@@ -92,15 +105,59 @@ export async function addPlayer(puuid: string, riot: string, region: string): Pr
 
 export async function getPlayers(): Promise<{ puuid: string; riot: string; region: string }[]> {
   const r = getRedis();
-  if (!r) return [];
+  if (r) {
+    try {
+      const h = await r.hgetall("players");
+      return Object.entries(h).map(([puuid, v]) => {
+        const o = JSON.parse(v);
+        return { puuid, riot: o.riot, region: o.region };
+      });
+    } catch {
+      return [];
+    }
+  }
   try {
-    const h = await r.hgetall("players");
-    return Object.entries(h).map(([puuid, v]) => {
-      const o = JSON.parse(v);
-      return { puuid, riot: o.riot, region: o.region };
-    });
+    const players = JSON.parse(await fs.readFile(PLAYER_FILE, "utf-8")) as Record<string, { riot: string; region: string }>;
+    return Object.entries(players).map(([puuid, value]) => ({ puuid, ...value }));
   } catch {
     return [];
+  }
+}
+
+/** Latest complete analysis snapshot, keyed by the immutable Riot PUUID. */
+export async function setProfile(puuid: string, data: unknown): Promise<void> {
+  const r = getRedis();
+  if (r) {
+    try {
+      await r.set(`profile:${puuid}`, JSON.stringify(data));
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  try {
+    await fs.mkdir(PROFILE_DIR, { recursive: true });
+    await fs.writeFile(path.join(PROFILE_DIR, `${puuid}.json`), JSON.stringify(data), "utf-8");
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function getProfile<T>(puuid: string): Promise<T | null> {
+  const r = getRedis();
+  if (r) {
+    try {
+      const value = await r.get(`profile:${puuid}`);
+      return value ? JSON.parse(value) as T : null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const value = await fs.readFile(path.join(PROFILE_DIR, `${puuid}.json`), "utf-8");
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
   }
 }
 

@@ -54,6 +54,7 @@ export interface CostGame {
 }
 
 export interface AnalysisResult {
+  puuid: string;
   riot: string;
   region: string;
   season: string;
@@ -137,6 +138,7 @@ export interface GameRow {
   date: string;
   map: string;
   agent: string;
+  agent_icon?: string | null;
   result: "Win" | "Loss" | "Draw";
   score: string;
   acs: number;
@@ -166,6 +168,7 @@ export interface MatchPlayer {
   side: "Ally" | "Enemy";
   is_me: boolean;
   agent: string;
+  agent_icon?: string | null;
   rank: string;
   acs: number;
   kills: number;

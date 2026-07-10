@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers } from "./cache";
+import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile } from "./cache";
 import type {
   AnalysisResult,
   Bucket,
@@ -277,6 +277,7 @@ function normalizeMatch(data: any): any {
     team: p.team_id,
     party_id: p.party_id,
     character: p.agent?.name || "",
+    agent_icon: p.assets?.agent?.small || p.agent?.display_icon || p.agent?.displayIcon || "",
     currenttier: p.tier?.id ?? 0,
     currenttier_patched: p.tier?.name || "",
     damage_made: p.stats?.damage?.dealt ?? 0,
@@ -337,7 +338,7 @@ function hsPct(s: any): number {
 
 interface Game {
   match_id: string; started: number; date: string; map: string; result: "Win" | "Loss" | "Draw";
-  score: string; agent: string; acs: number; acs_vs_team: number; kda: string;
+  score: string; agent: string; agent_icon: string | null; acs: number; acs_vs_team: number; kda: string;
   round_margin: number;
   deaths: number; hs: number; kd: number; damage_delta: number; kast: number;
   bucket: Bucket; performance: PerformanceDebug;
@@ -513,6 +514,7 @@ function parseMatch(data: any, puuid: string): Game | null {
     result,
     score: `${myR}-${oppR}`,
     agent: me.character,
+    agent_icon: me.assets?.agent?.small || me.agent_icon || null,
     acs: myAcs,
     acs_vs_team: r1(myAcs - teamAvg),
     kda: `${s.kills}/${s.deaths}/${s.assists}`,
@@ -596,6 +598,19 @@ function verdictFor(g: Game): { kd: number; dpr: number; verdict: string } {
 
 export type Progress = (done: number, total: number, msg: string) => void;
 
+export async function resolveProfileIdentity(riot: string, requestedRegion?: string): Promise<{ puuid: string; riot: string; region: string; cached: boolean }> {
+  const [name, tag] = riot.split("#");
+  if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
+  const canonical = `${name}#${tag}`;
+  const known = (await getPlayers()).find((player) => player.riot.toLowerCase() === canonical.toLowerCase());
+  if (known) return { ...known, cached: true };
+  if (!KEY) throw new Error("HENRIK_API_KEY not configured on the server.");
+  const account = await henrikGet<{ puuid: string; region: string }>(`/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`);
+  const region = requestedRegion || account.region;
+  await addPlayer(account.puuid, canonical, region);
+  return { puuid: account.puuid, riot: canonical, region, cached: false };
+}
+
 export async function analyzeProfile(
   riot: string,
   region?: string,
@@ -607,12 +622,9 @@ export async function analyzeProfile(
   const step = (d: number, t: number, m: string) => onProgress?.(d, t, m);
 
   step(0, 0, "Looking up account…");
-  const acc = await henrikGet<{ puuid: string; region: string }>(
-    `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
-  );
-  const puuid = acc.puuid;
-  region = region || acc.region;
-  await addPlayer(puuid, `${name}#${tag}`, region); // register for background RR polling
+  const identity = await resolveProfileIdentity(`${name}#${tag}`, region);
+  const puuid = identity.puuid;
+  region = identity.region;
 
   step(0, 0, "Fetching match list…");
   let tmatches: TMatch[] = [];
@@ -649,10 +661,28 @@ export async function analyzeProfile(
 
   step(total, total, "Computing your splits…");
   let mmr: any[] = [];
+  let currentMmr: any = null;
   try {
-    mmr = (await henrikGet<any[]>(`/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)) || [];
+    const payload = await henrikGet<any>(`/v2/by-puuid/mmr-history/${region}/pc/${puuid}`);
+    mmr = Array.isArray(payload) ? payload : payload?.history || [];
   } catch {
-    mmr = [];
+    try {
+      mmr = (await henrikGet<any[]>(`/v1/by-puuid/mmr-history/${region}/${puuid}`)) || [];
+    } catch {
+      mmr = [];
+    }
+  }
+  try {
+    const details = await henrikGet<any>(`/v3/by-puuid/mmr/${region}/pc/${puuid}`);
+    currentMmr = details?.current || null;
+    try {
+      const legacy = await henrikGet<any>(`/v2/by-puuid/mmr/${region}/${puuid}`);
+      currentMmr.images = legacy?.current_data?.images || null;
+    } catch {
+      /* v3 still provides exact RR even if the legacy icon lookup fails */
+    }
+  } catch {
+    currentMmr = null;
   }
   // persist this poll's RR into the permanent per-player ledger, then read the
   // full accumulated history back (Henrik only exposes the last ~10-20 games).
@@ -660,10 +690,12 @@ export async function analyzeProfile(
   for (const e of mmr) {
     if (e.match_id)
       recs[e.match_id] = JSON.stringify({
-        rr: e.mmr_change_to_last_game ?? 0,
+        rr: e.last_change ?? e.mmr_change_to_last_game ?? 0,
         elo: e.elo ?? 0,
-        ts: e.date_raw ?? 0,
-        rank: e.currenttierpatched ?? "",
+        ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0),
+        rank: e.tier?.name ?? e.currenttierpatched ?? "",
+        refunded_rr: e.refunded_rr ?? 0,
+        was_derank_protected: e.was_derank_protected ?? false,
       });
   }
   await mergeMmr(puuid, recs);
@@ -682,8 +714,8 @@ export async function analyzeProfile(
   // local dev / no Redis: fall back to just this poll's window
   if (!combined.length) {
     combined = mmr.map((e) => ({
-      id: e.match_id, rr: e.mmr_change_to_last_game ?? 0, elo: e.elo ?? 0,
-      ts: e.date_raw ?? 0, rank: e.currenttierpatched ?? "",
+      id: e.match_id, rr: e.last_change ?? e.mmr_change_to_last_game ?? 0, elo: e.elo ?? 0,
+      ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0), rank: e.tier?.name ?? e.currenttierpatched ?? "",
     }));
   }
 
@@ -715,10 +747,10 @@ export async function analyzeProfile(
     : trajectoryStatus === "falling"
       ? "Your biggest opportunity is reducing costed losses."
       : "Cleaning up similar losses could create separation.";
-  const cur = mmr[0] || {};
+  const cur = currentMmr || mmr[0] || {};
   const curElo = cur.elo || 0;
-  const curRank = cur.currenttierpatched || "Unranked";
-  const curRR = cur.ranking_in_tier || 0;
+  const curRank = cur.tier?.name || cur.currenttierpatched || "Unranked";
+  const curRR = cur.rr ?? cur.ranking_in_tier ?? 0;
   const card = cur.images?.small ?? null;
   const currentWindowWinRR = games
     .filter((g) => g.result === "Win")
@@ -861,7 +893,7 @@ export async function analyzeProfile(
       const [k, d] = g.kda.split("/").map(Number);
       return {
         id: g.match_id, ts: g.started, date: g.date, map: g.map, agent: g.agent,
-        result: g.result, score: g.score, acs: g.acs, kda: g.kda,
+        result: g.result, score: g.score, agent_icon: g.agent_icon, acs: g.acs, kda: g.kda,
         kd: Math.round((k / Math.max(1, d)) * 100) / 100, hs: g.hs,
         damage_delta: g.damage_delta, kast: g.kast, bucket: g.bucket,
         rr: rrById.get(g.match_id) ?? null,
@@ -879,7 +911,8 @@ export async function analyzeProfile(
       match_id: c.id,
     }));
 
-  return {
+  const result: AnalysisResult = {
+    puuid,
     riot: `${name}#${tag}`,
     region,
     season: seasonName,
@@ -959,6 +992,8 @@ export async function analyzeProfile(
     games: games_list,
     elo_series,
   };
+  await setProfile(puuid, result);
+  return result;
 }
 
 // --------------------------------------------------------------------------- //
@@ -1014,7 +1049,7 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
       name: p.name, tag: p.tag, team: p.team,
       side: p.team === myTeam ? "Ally" : "Enemy",
       is_me: p.puuid === puuid,
-      agent: p.character, rank: p.currenttier_patched || "",
+      agent: p.character, agent_icon: p.assets?.agent?.small || p.agent_icon || null, rank: p.currenttier_patched || "",
       acs: r1(acs(p)), kills: s.kills, deaths: s.deaths, assists: s.assists,
       kd: Math.round((s.kills / Math.max(1, s.deaths)) * 100) / 100,
       damage_delta: metrics.damage_delta,
@@ -1040,19 +1075,25 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
 // Background RR capture (keeps the per-player ledger growing between visits)
 // --------------------------------------------------------------------------- //
 async function captureMmr(riot: string, region: string, puuid: string): Promise<number> {
-  const [name, tag] = riot.split("#");
-  if (!name || !tag) return 0;
-  const mmr = (await henrikGet<any[]>(
-    `/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
-  )) || [];
+  let mmr: any[] = [];
+  try {
+    const payload = await henrikGet<any>(`/v2/by-puuid/mmr-history/${region}/pc/${puuid}`);
+    mmr = Array.isArray(payload) ? payload : payload?.history || [];
+  } catch {
+    const [name, tag] = riot.split("#");
+    if (!name || !tag) return 0;
+    mmr = (await henrikGet<any[]>(`/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)) || [];
+  }
   const recs: Record<string, string> = {};
   for (const e of mmr) {
     if (e.match_id)
       recs[e.match_id] = JSON.stringify({
-        rr: e.mmr_change_to_last_game ?? 0,
+        rr: e.last_change ?? e.mmr_change_to_last_game ?? 0,
         elo: e.elo ?? 0,
-        ts: e.date_raw ?? 0,
-        rank: e.currenttierpatched ?? "",
+        ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0),
+        rank: e.tier?.name ?? e.currenttierpatched ?? "",
+        refunded_rr: e.refunded_rr ?? 0,
+        was_derank_protected: e.was_derank_protected ?? false,
       });
   }
   await mergeMmr(puuid, recs);

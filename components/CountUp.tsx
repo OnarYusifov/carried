@@ -23,6 +23,10 @@ export default function CountUp({
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (ref.current) ref.current.textContent = prefix + value.toFixed(decimals) + suffix;
+      return;
+    }
     const obj = { v: 0 };
     const inst = anime({
       targets: obj,

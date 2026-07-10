@@ -1,33 +1,15 @@
-"use client";
-
-import anime from "animejs";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
 import type { AnalysisResult } from "@/lib/types";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default function CostGames({ result }: { result: AnalysisResult }) {
-  const wrap = useRef<HTMLDivElement>(null);
   const games = result.cost_games;
   const q = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
 
-  useEffect(() => {
-    if (!wrap.current) return;
-    const inst = anime({
-      targets: wrap.current.querySelectorAll("[data-card]"),
-      opacity: [0, 1],
-      translateY: [16, 0],
-      easing: "easeOutCubic",
-      duration: 600,
-      delay: anime.stagger(70),
-    });
-    return () => inst.pause();
-  }, [result]);
-
   if (!games.length)
     return (
-      <div className="panel p-6 text-white/60">
-        No games you costed in this Act — clean play. 🎯
-      </div>
+      <Card><CardContent className="p-6 text-muted-foreground">No costed games in this Act. Clean play.</CardContent></Card>
     );
 
   const rrTotal = games.reduce((s, g) => s + (g.rr_swing ?? 0), 0);
@@ -43,20 +25,21 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
           {rrUsable ? `+${rrTotal} max RR swing` : "RR history unavailable"}
         </span>
       </div>
-      <div ref={wrap} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {games.map((g, i) => (
           <Link
             key={i}
             href={`/match/${g.id}?${q}`}
-            data-card
-            className="block border-2 border-rose-300/50 bg-rose-500/[0.04] p-4 opacity-0 transition hover:translate-y-0.5 hover:border-rose-200 hover:bg-rose-500/[0.08]"
+            className="block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
           >
+            <Card className="h-full border-rose-300/20 bg-[#18151b] transition-colors duration-150 hover:bg-[#20181f]">
+              <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div className="font-semibold">
                 {g.map} <span className="text-white/40">·</span>{" "}
                 <span className="text-white/60">{g.agent}</span>
               </div>
-              <div className="text-sm text-rose-300 font-semibold">{g.score}</div>
+              <Badge variant="destructive" className="tabular-data">{g.score}</Badge>
             </div>
             <div className="mt-2 grid grid-cols-4 gap-2 text-center">
               <Metric label="ACS" value={g.acs} />
@@ -75,6 +58,8 @@ export default function CostGames({ result }: { result: AnalysisResult }) {
               {g.rr != null ? ` · ${g.rr > 0 ? "+" : ""}${g.rr} RR` : ""}
               {g.rr_swing != null ? ` · +${g.rr_swing} max RR swing` : " · RR unavailable"}
             </div>
+              </CardContent>
+            </Card>
           </Link>
         ))}
       </div>

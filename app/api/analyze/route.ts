@@ -17,8 +17,9 @@ export async function GET(req: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
-      const send = (e: ProgressEvent) =>
-        controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
+      const send = (e: ProgressEvent) => {
+        try { controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { /* analysis continues and persists after disconnect */ }
+      };
       try {
         if (!riot.includes("#")) throw new Error("Enter your Riot ID as Name#Tag.");
         const result = await analyzeProfile(riot, region, (done, total, msg) =>
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : "Analysis failed." });
       } finally {
-        controller.close();
+        try { controller.close(); } catch { /* client already disconnected */ }
       }
     },
   });
