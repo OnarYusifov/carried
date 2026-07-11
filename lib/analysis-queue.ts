@@ -21,7 +21,12 @@ function getRedis(): Redis | null {
   redisInitialized = true;
   if (!process.env.REDIS_URL) return null;
   try {
-    redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 2, enableOfflineQueue: false });
+    redis = new Redis(process.env.REDIS_URL, {
+      maxRetriesPerRequest: 2,
+      // A request can arrive before ioredis completes its first connection.
+      // The queue must wait for Redis rather than failing that scan.
+      enableOfflineQueue: true,
+    });
     redis.on("error", () => {});
   } catch {
     redis = null;

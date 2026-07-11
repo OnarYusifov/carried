@@ -27,7 +27,10 @@ function getRedis(): Redis | null {
   try {
     redis = new Redis(url, {
       maxRetriesPerRequest: 2,
-      enableOfflineQueue: false,
+      // Redis is started separately from the web process. Keep the first
+      // commands until the connection reaches ready instead of rejecting a
+      // freshly booted server with "Stream isn't writeable".
+      enableOfflineQueue: true,
     });
     redis.on("error", () => {}); // swallow transient errors; we degrade to no-cache
   } catch {
