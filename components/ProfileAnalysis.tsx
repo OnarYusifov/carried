@@ -22,8 +22,11 @@ type Props = {
 };
 
 function savedAtLabel(timestamp?: number | null) {
-  if (!timestamp) return "Saved scan";
-  return `Saved ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp))}`;
+  if (!timestamp) return "Last updated: not recorded";
+  return `Last updated: ${new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "medium",
+  }).format(new Date(timestamp))}`;
 }
 
 export default function ProfileAnalysis({
@@ -143,7 +146,7 @@ export default function ProfileAnalysis({
 
       {cachedResult ? (
         <>
-          <div className="flex flex-col gap-3 border-y border-emerald-300/20 bg-emerald-300/[0.035] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.035] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <Database className="size-4 text-emerald-300" />
               <p className="text-sm text-emerald-50"><span className="font-semibold">Cached profile</span> · {savedAtLabel(cacheUpdatedAt)}</p>

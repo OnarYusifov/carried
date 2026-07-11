@@ -44,8 +44,13 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
               const win = game.result === "Win";
               const rating = matchRating(game.performance);
               return (
-                <TableRow key={game.id} className="relative border-b-0 odd:bg-transparent even:bg-white/[0.025] hover:bg-white/[0.05] content-visibility-auto">
+                <TableRow key={game.id} className="group relative cursor-pointer border-b-0 odd:bg-transparent even:bg-white/[0.025] hover:bg-white/[0.05] content-visibility-auto">
                   <TableCell className="min-w-40">
+                    <Link
+                      href={`/match/${game.id}?${query}`}
+                      aria-label={`Open ${game.map} match`}
+                      className="absolute inset-0 z-20 block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-300"
+                    />
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-y-0 left-0 w-44 bg-cover bg-center opacity-30"
@@ -63,13 +68,10 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
                       height={36}
                       className="pointer-events-none absolute left-3 top-1/2 z-10 size-9 -translate-y-1/2 object-contain"
                     />
-                    <Link
-                      href={`/match/${game.id}?${query}`}
-                      className="relative z-10 block pl-16 font-semibold after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
-                    >
+                    <div className="pointer-events-none relative z-10 block pl-16 font-semibold">
                       {game.map}
                       <span className="block text-xs font-normal text-muted-foreground">{game.agent} · {game.date.slice(5)}</span>
-                    </Link>
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" style={{ borderColor: `${meta.hex}88`, color: meta.hex, background: `${meta.hex}12` }}>
