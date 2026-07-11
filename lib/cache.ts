@@ -126,10 +126,14 @@ export async function getPlayers(): Promise<{ puuid: string; riot: string; regio
 
 /** Latest complete analysis snapshot, keyed by the immutable Riot PUUID. */
 export async function setProfile(puuid: string, data: unknown): Promise<void> {
+  const updatedAt = Date.now();
   const r = getRedis();
   if (r) {
     try {
-      await r.set(`profile:${puuid}`, JSON.stringify(data));
+      await r.multi()
+        .set(`profile:${puuid}`, JSON.stringify(data))
+        .set(`profile:updated:${puuid}`, String(updatedAt))
+        .exec();
     } catch {
       /* ignore */
     }
@@ -158,6 +162,29 @@ export async function getProfile<T>(puuid: string): Promise<T | null> {
     return JSON.parse(value) as T;
   } catch {
     return null;
+  }
+}
+
+/** Returns the saved analysis and when it was last fully written. Older
+ * entries without an explicit timestamp remain valid caches. */
+export async function getProfileSnapshot<T>(puuid: string): Promise<{ data: T; updatedAt: number | null } | null> {
+  const data = await getProfile<T>(puuid);
+  if (!data) return null;
+
+  const r = getRedis();
+  if (r) {
+    try {
+      const updatedAt = Number(await r.get(`profile:updated:${puuid}`));
+      return { data, updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : null };
+    } catch {
+      return { data, updatedAt: null };
+    }
+  }
+  try {
+    const stat = await fs.stat(path.join(PROFILE_DIR, `${puuid}.json`));
+    return { data, updatedAt: stat.mtimeMs };
+  } catch {
+    return { data, updatedAt: null };
   }
 }
 

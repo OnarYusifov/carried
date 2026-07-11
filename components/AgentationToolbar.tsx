@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Agentation } from "agentation";
+import { useEffect, useState, type ComponentType } from "react";
 
 export default function AgentationToolbar() {
-  const [mounted, setMounted] = useState(false);
+  const [Toolbar, setToolbar] = useState<ComponentType | null>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setMounted(true), 1000);
-    return () => window.clearTimeout(timer);
+    if (process.env.NODE_ENV !== "development") return;
+    // Agentation is a development overlay that may access document at module
+    // evaluation. Loading it after hydration keeps its DOM work out of Next's
+    // server/client reconciliation pass.
+    void import("agentation").then(({ Agentation }) => setToolbar(() => Agentation));
   }, []);
 
-  if (process.env.NODE_ENV !== "development" || !mounted) return null;
-
-  return <Agentation />;
+  return Toolbar ? <Toolbar /> : null;
 }

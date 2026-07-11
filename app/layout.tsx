@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Instrument_Sans, Instrument_Serif } from "next/font/google";
 import AgentationToolbar from "@/components/AgentationToolbar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -19,11 +19,6 @@ export const metadata: Metadata = {
   title: "Carried or Got Carried — Valorant",
   description:
     "Paste your Riot ID and find out which Valorant matches you carried, got carried, dragged down, or costed — plus the RR pace you could recover by cleaning up similar losses.",
-};
-
-export const viewport: Viewport = {
-  colorScheme: "dark",
-  themeColor: "#0c0f14",
 };
 
 export default function RootLayout({

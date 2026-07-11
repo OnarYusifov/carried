@@ -53,7 +53,7 @@ export default function Home() {
       const response = await fetch(`/api/resolve?${q.toString()}`);
       const identity = await response.json();
       if (!response.ok || identity.error) throw new Error(identity.error || "Account lookup failed.");
-      const destination = new URLSearchParams({ analyze: "1", riot: identity.riot, region: identity.region });
+      const destination = new URLSearchParams({ search: "1", riot: identity.riot, region: identity.region });
       router.replace(`/profile/${encodeURIComponent(identity.puuid)}?${destination.toString()}`);
     } catch (lookupError) {
       setError(lookupError instanceof Error ? lookupError.message : "Account lookup failed.");
@@ -114,7 +114,7 @@ export default function Home() {
           </div>
           <Button type="submit" size="lg" disabled={phase === "loading"} className="mt-auto h-12 w-full justify-center !px-6 text-center font-bold">
             <Sparkles aria-hidden="true" />
-            {phase === "loading" ? "Analyzing…" : "Analyze"}
+            {phase === "loading" ? "Finding profile…" : "Search"}
           </Button>
           </CardContent>
         </Card>

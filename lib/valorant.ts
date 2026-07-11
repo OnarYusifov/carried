@@ -20,7 +20,16 @@ const execFileP = promisify(execFile);
 
 const HENRIK_BASE = "https://api.henrikdev.xyz/valorant";
 const KEY = process.env.HENRIK_API_KEY || "";
-const MIN_INTERVAL = 2100; // ms between Henrik calls (30 req/min Standard tier)
+// Henrik quotas are weighted: a single API response can also consume several
+// background Riot requests. We therefore leave room between calls and obey the
+// live quota window returned by the API rather than treating every HTTP call as
+// one fixed rate-limit unit.
+const MIN_INTERVAL = 3000;
+const MAX_HENRIK_RETRIES = 3;
+const QUOTA_BUFFER_MS = 300;
+// A 10-match page can need one history request plus ten match requests. Keep
+// that much room before starting the next request in an active rate window.
+const MAX_WEIGHTED_RESPONSE_COST = 12;
 const TRACKER = "https://api.tracker.gg/api/v2/valorant/standard/matches/riot";
 const TRACKER_HEADERS: Record<string, string> = {
   "User-Agent":
@@ -61,21 +70,42 @@ const FLIP_PROBABILITY_MAX = 0.5;
 const TARGET_COSTED_LOSS_REDUCTION = 0.25;
 
 class NotFound extends Error {}
+class RateLimited extends Error {}
 
 // serialize all Henrik calls (single shared key) + enforce min interval
 let chain: Promise<unknown> = Promise.resolve();
 let lastCall = 0;
+let quotaBlockedUntil = 0;
 function serialize<T>(fn: () => Promise<T>): Promise<T> {
   const run = chain.then(fn, fn);
   chain = run.then(() => {}, () => {});
   return run as Promise<T>;
 }
 
+function headerWaitMs(resp: Response, fallbackMs = 60_000): number {
+  const retryAfter = Number(resp.headers.get("Retry-After"));
+  if (Number.isFinite(retryAfter) && retryAfter >= 0) return retryAfter * 1000 + QUOTA_BUFFER_MS;
+  const reset = Number(resp.headers.get("X-RateLimit-Reset"));
+  if (Number.isFinite(reset) && reset >= 0) return reset * 1000 + QUOTA_BUFFER_MS;
+  return fallbackMs;
+}
+
+function observeQuota(resp: Response): void {
+  const remaining = Number(resp.headers.get("X-RateLimit-Remaining"));
+  if (Number.isFinite(remaining) && remaining <= MAX_WEIGHTED_RESPONSE_COST) {
+    quotaBlockedUntil = Math.max(quotaBlockedUntil, Date.now() + headerWaitMs(resp));
+  }
+}
+
+function isRateLimited(error: unknown): error is RateLimited {
+  return error instanceof RateLimited;
+}
+
 async function henrikGet<T = any>(p: string): Promise<T> {
   return serialize(async () => {
-    const wait = MIN_INTERVAL - (Date.now() - lastCall);
+    const wait = Math.max(MIN_INTERVAL - (Date.now() - lastCall), quotaBlockedUntil - Date.now());
     if (wait > 0) await sleep(wait);
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= MAX_HENRIK_RETRIES; attempt++) {
       lastCall = Date.now();
       let resp: Response;
       try {
@@ -84,9 +114,13 @@ async function henrikGet<T = any>(p: string): Promise<T> {
         await sleep(2000 * attempt);
         continue;
       }
+      observeQuota(resp);
       if (resp.status === 200) return (await resp.json()).data as T;
       if (resp.status === 429) {
-        await sleep(5500);
+        const retryMs = headerWaitMs(resp);
+        quotaBlockedUntil = Math.max(quotaBlockedUntil, Date.now() + retryMs);
+        if (attempt === MAX_HENRIK_RETRIES) throw new RateLimited(`Henrik quota did not reset in time for ${p}`);
+        await sleep(Math.max(0, quotaBlockedUntil - Date.now()));
         continue;
       }
       if (resp.status === 404 || resp.status === 400) throw new NotFound(p);
@@ -176,13 +210,15 @@ async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise
   const out: TMatch[] = [];
   const seen = new Set<string>();
   let repeatedPage = "";
+  let currentSeason = "";
   for (let start = 0; ; start += 10) {
     let page: any[];
     try {
       page = await henrikGet<any[]>(
         `/v4/by-puuid/matches/${region}/pc/${encodeURIComponent(puuid)}?mode=competitive&size=10&start=${start}`,
       );
-    } catch {
+    } catch (error) {
+      if (isRateLimited(error)) throw error;
       if (out.length) break;
       throw new Error("Could not fetch Henrik match history.");
     }
@@ -192,9 +228,18 @@ async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise
     if (!ids.length || pageSig === repeatedPage) break;
     repeatedPage = pageSig;
     let added = 0;
+    let passedCurrentSeason = false;
     for (const raw of page) {
       const data = normalizeMatch(raw);
       const md = data.metadata;
+      const season = md.season_id || raw?.metadata?.season?.short || "";
+      if (!currentSeason && season) currentSeason = season;
+      // Pages are newest-first. The app only presents the newest/current act,
+      // so do not pay quota to crawl older acts before filtering them out.
+      if (currentSeason && season && season !== currentSeason) {
+        passedCurrentSeason = true;
+        continue;
+      }
       const id = md.matchid;
       if (!id || seen.has(id)) continue;
       seen.add(id);
@@ -203,11 +248,11 @@ async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise
       out.push({
         id,
         ts: md.game_start || 0,
-        season: md.season_id || "",
-        seasonName: raw?.metadata?.season?.short || md.season_id || "",
+        season,
+        seasonName: raw?.metadata?.season?.short || season,
       });
     }
-    if (!added || page.length < 10) break;
+    if (passedCurrentSeason || !added || page.length < 10) break;
   }
   return out.sort((a, b) => b.ts - a.ts);
 }
@@ -630,7 +675,8 @@ export async function analyzeProfile(
   let tmatches: TMatch[] = [];
   try {
     tmatches = await harvestHenrikPuuidMatches(region, puuid);
-  } catch {
+  } catch (error) {
+    if (isRateLimited(error)) throw error;
     const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
     const stop = Date.now() / 1000 - lookback * 86400;
     try {
@@ -665,10 +711,12 @@ export async function analyzeProfile(
   try {
     const payload = await henrikGet<any>(`/v2/by-puuid/mmr-history/${region}/pc/${puuid}`);
     mmr = Array.isArray(payload) ? payload : payload?.history || [];
-  } catch {
+  } catch (error) {
+    if (isRateLimited(error)) throw error;
     try {
       mmr = (await henrikGet<any[]>(`/v1/by-puuid/mmr-history/${region}/${puuid}`)) || [];
-    } catch {
+    } catch (fallbackError) {
+      if (isRateLimited(fallbackError)) throw fallbackError;
       mmr = [];
     }
   }
@@ -681,7 +729,8 @@ export async function analyzeProfile(
     } catch {
       /* v3 still provides exact RR even if the legacy icon lookup fails */
     }
-  } catch {
+  } catch (error) {
+    if (isRateLimited(error)) throw error;
     currentMmr = null;
   }
   // persist this poll's RR into the permanent per-player ledger, then read the
@@ -1079,7 +1128,8 @@ async function captureMmr(riot: string, region: string, puuid: string): Promise<
   try {
     const payload = await henrikGet<any>(`/v2/by-puuid/mmr-history/${region}/pc/${puuid}`);
     mmr = Array.isArray(payload) ? payload : payload?.history || [];
-  } catch {
+  } catch (error) {
+    if (isRateLimited(error)) throw error;
     const [name, tag] = riot.split("#");
     if (!name || !tag) return 0;
     mmr = (await henrikGet<any[]>(`/v1/mmr-history/${region}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`)) || [];

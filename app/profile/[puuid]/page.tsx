@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import ProfileResults from "@/components/ProfileResults";
 import ProfileAnalysis from "@/components/ProfileAnalysis";
 import { buttonVariants } from "@/components/ui/button";
-import { getPlayers, getProfile } from "@/lib/cache";
+import { getPlayers, getProfileSnapshot } from "@/lib/cache";
+import { getActiveAnalysis } from "@/lib/analysis-queue";
 import { cn } from "@/lib/utils";
 import type { AnalysisResult } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProfilePage({ params, searchParams }: { params: Promise<{ puuid: string }>; searchParams: Promise<{ analyze?: string; riot?: string; region?: string }> }) {
+export default async function ProfilePage({ params, searchParams }: { params: Promise<{ puuid: string }>; searchParams: Promise<{ search?: string; riot?: string; region?: string }> }) {
   const { puuid } = await params;
   const query = await searchParams;
-  const result = await getProfile<AnalysisResult>(puuid);
-  const registered = result ? null : (await getPlayers()).find((player) => player.puuid === puuid);
-  const analyzing = query.analyze === "1" && !!query.riot && !!query.region;
+  const snapshot = await getProfileSnapshot<AnalysisResult>(puuid);
+  const registered = (await getPlayers()).find((player) => player.puuid === puuid);
+  const active = await getActiveAnalysis(puuid);
+  const riot = snapshot?.data.riot || registered?.riot || query.riot;
+  const region = snapshot?.data.region || registered?.region || query.region;
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-6xl px-4 py-8 md:py-12">
@@ -22,13 +24,11 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
         <ArrowLeft aria-hidden="true" className="size-4" />
         Back to home
       </Link>
-      {analyzing
-        ? <ProfileAnalysis puuid={puuid} riot={query.riot!} region={query.region!} />
-        : result
-          ? <ProfileResults result={result} />
-          : registered
-            ? <ProfileAnalysis puuid={puuid} riot={registered.riot} region={registered.region} />
-            : <p className="mt-6 text-muted-foreground">This profile has not been analyzed yet. Return home and enter the Riot ID to begin.</p>}
+      {snapshot
+        ? <ProfileAnalysis puuid={puuid} riot={riot!} region={region!} cachedResult={snapshot.data} cacheUpdatedAt={snapshot.updatedAt} initialStatus={active} />
+        : riot && region
+          ? <ProfileAnalysis puuid={puuid} riot={riot} region={region} autoStart={query.search === "1"} initialStatus={active} />
+          : <p className="mt-6 text-muted-foreground">This profile has not been searched yet. Return home and search for the Riot ID to begin.</p>}
     </main>
   );
 }

@@ -202,3 +202,28 @@ export type ProgressEvent =
   | { type: "progress"; done: number; total: number; msg: string }
   | { type: "result"; result: AnalysisResult }
   | { type: "error"; message: string };
+
+export type AnalysisJobState = "queued" | "running" | "completed" | "failed";
+
+/** A persistent, server-owned analysis request. The result itself lives in the
+ * profile cache, so this stays compact enough to poll frequently. */
+export interface AnalysisJob {
+  id: string;
+  puuid: string;
+  riot: string;
+  region: string;
+  state: AnalysisJobState;
+  createdAt: number;
+  updatedAt: number;
+  startedAt?: number;
+  completedAt?: number;
+  progress: { done: number; total: number; msg: string };
+  error?: string;
+}
+
+export interface AnalysisJobStatus {
+  job: AnalysisJob;
+  /** One means this job is next; zero means it is already running. */
+  position: number;
+  ahead: number;
+}
