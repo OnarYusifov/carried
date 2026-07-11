@@ -27,6 +27,7 @@ const KEY = process.env.HENRIK_API_KEY || "";
 const MIN_INTERVAL = 3000;
 const MAX_HENRIK_RETRIES = 3;
 const QUOTA_BUFFER_MS = 300;
+const MIN_QUOTA_PAUSE_MS = 2000;
 // A 10-match page can need one history request plus ten match requests. Keep
 // that much room before starting the next request in an active rate window.
 const MAX_WEIGHTED_RESPONSE_COST = 12;
@@ -70,7 +71,15 @@ const FLIP_PROBABILITY_MAX = 0.5;
 const TARGET_COSTED_LOSS_REDUCTION = 0.25;
 
 class NotFound extends Error {}
-class RateLimited extends Error {}
+export class HenrikRateLimitedError extends Error {
+  constructor(
+    public readonly retryAfterMs: number,
+    path: string,
+  ) {
+    super(`Henrik quota reached for ${path}`);
+    this.name = "HenrikRateLimitedError";
+  }
+}
 
 // serialize all Henrik calls (single shared key) + enforce min interval
 let chain: Promise<unknown> = Promise.resolve();
@@ -83,11 +92,21 @@ function serialize<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function headerWaitMs(resp: Response, fallbackMs = 60_000): number {
-  const retryAfter = Number(resp.headers.get("Retry-After"));
-  if (Number.isFinite(retryAfter) && retryAfter >= 0) return retryAfter * 1000 + QUOTA_BUFFER_MS;
-  const reset = Number(resp.headers.get("X-RateLimit-Reset"));
-  if (Number.isFinite(reset) && reset >= 0) return reset * 1000 + QUOTA_BUFFER_MS;
-  return fallbackMs;
+  const toMs = (value: string | null, allowHttpDate = false): number | null => {
+    if (!value) return null;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+    if (allowHttpDate) {
+      const date = Date.parse(value);
+      if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+    }
+    return null;
+  };
+  const wait =
+    toMs(resp.headers.get("Retry-After"), true)
+    ?? toMs(resp.headers.get("X-RateLimit-Reset"))
+    ?? toMs(resp.headers.get("RateLimit-Reset"));
+  return Math.max(MIN_QUOTA_PAUSE_MS, (wait ?? fallbackMs) + QUOTA_BUFFER_MS);
 }
 
 function observeQuota(resp: Response): void {
@@ -97,8 +116,8 @@ function observeQuota(resp: Response): void {
   }
 }
 
-function isRateLimited(error: unknown): error is RateLimited {
-  return error instanceof RateLimited;
+function isRateLimited(error: unknown): error is HenrikRateLimitedError {
+  return error instanceof HenrikRateLimitedError;
 }
 
 async function henrikGet<T = any>(p: string): Promise<T> {
@@ -119,9 +138,10 @@ async function henrikGet<T = any>(p: string): Promise<T> {
       if (resp.status === 429) {
         const retryMs = headerWaitMs(resp);
         quotaBlockedUntil = Math.max(quotaBlockedUntil, Date.now() + retryMs);
-        if (attempt === MAX_HENRIK_RETRIES) throw new RateLimited(`Henrik quota did not reset in time for ${p}`);
-        await sleep(Math.max(0, quotaBlockedUntil - Date.now()));
-        continue;
+        // A queued scan owns the retry policy. It can show the exact waiting
+        // state and keep its place instead of burning more quota in a blind
+        // local retry loop or surfacing a terminal failure to the user.
+        throw new HenrikRateLimitedError(retryMs, p);
       }
       if (resp.status === 404 || resp.status === 400) throw new NotFound(p);
       if (resp.status >= 500) {

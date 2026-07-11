@@ -1,5 +1,5 @@
 import Redis from "ioredis";
-import { analyzeProfile } from "@/lib/valorant";
+import { analyzeProfile, HenrikRateLimitedError } from "@/lib/valorant";
 import type { AnalysisJob, AnalysisJobStatus } from "@/lib/types";
 
 const QUEUE_KEY = "analysis:queue";
@@ -8,6 +8,7 @@ const ACTIVE_PREFIX = "analysis:active:";
 const JOB_PREFIX = "analysis:job:";
 const WORKER_LOCK_KEY = "analysis:worker-lock";
 const LOCK_TTL_MS = 30 * 60 * 1000;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let redis: Redis | null = null;
 let redisInitialized = false;
@@ -175,19 +176,33 @@ async function runJob(id: string): Promise<void> {
   job.progress = { done: 0, total: 0, msg: "Preparing server-side scan…" };
   await writeJob(job);
 
-  try {
-    await analyzeProfile(job.riot, job.region, async (done, total, msg) => {
-      job.progress = { done, total, msg };
-      await writeJob(job);
-    });
-    job.state = "completed";
-    job.completedAt = Date.now();
-    job.progress = { ...job.progress, msg: "Scan saved to this permanent profile." };
-  } catch (error) {
-    job.state = "failed";
-    job.completedAt = Date.now();
-    job.error = error instanceof Error ? error.message : "The server could not complete this scan.";
-    job.progress = { ...job.progress, msg: "Scan stopped." };
+  for (;;) {
+    try {
+      await analyzeProfile(job.riot, job.region, async (done, total, msg) => {
+        job.progress = { done, total, msg };
+        await writeJob(job);
+      });
+      job.state = "completed";
+      job.completedAt = Date.now();
+      job.progress = { ...job.progress, msg: "Scan saved to this permanent profile." };
+      break;
+    } catch (error) {
+      if (error instanceof HenrikRateLimitedError) {
+        const seconds = Math.max(1, Math.ceil(error.retryAfterMs / 1000));
+        job.progress = {
+          ...job.progress,
+          msg: `Henrik quota reached. Keeping your place; retrying in ${seconds}s…`,
+        };
+        await writeJob(job);
+        await sleep(error.retryAfterMs);
+        continue;
+      }
+      job.state = "failed";
+      job.completedAt = Date.now();
+      job.error = error instanceof Error ? error.message : "The server could not complete this scan.";
+      job.progress = { ...job.progress, msg: "Scan stopped." };
+      break;
+    }
   }
   await writeJob(job);
   await clearActive(job.puuid, job.id);
