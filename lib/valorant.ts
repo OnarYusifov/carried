@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile } from "./cache";
+import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile, type PlayerRegistryMeta } from "./cache";
+import { dominantPalette } from "./palette";
 import type {
   AnalysisResult,
   Bucket,
@@ -69,6 +70,7 @@ const SEVERITY_MULTIPLIER = {
 const FLIP_PROBABILITY_MIN = 0.03;
 const FLIP_PROBABILITY_MAX = 0.5;
 const TARGET_COSTED_LOSS_REDUCTION = 0.25;
+const ACCOUNT_PROFILE_TTL_MS = 5 * 60 * 1000;
 
 class NotFound extends Error {}
 export class HenrikRateLimitedError extends Error {
@@ -446,10 +448,10 @@ function bucketFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): Bu
 function labelFor(result: "Win" | "Loss" | "Draw", state: PerformanceState): string {
   if (result === "Draw") return "Draw";
   if (state === "neutral") return "Neutral";
-  if (result === "Win" && state === "above") return "You carried";
-  if (result === "Win" && state === "below") return "Got carried";
-  if (result === "Loss" && state === "above") return "Dragged down";
-  return "You costed it";
+  if (result === "Win" && state === "above") return "Carried";
+  if (result === "Win" && state === "below") return "Covered";
+  if (result === "Loss" && state === "above") return "Stranded";
+  return "Costed";
 }
 
 function getAssistPuuid(a: any): string {
@@ -663,17 +665,37 @@ function verdictFor(g: Game): { kd: number; dpr: number; verdict: string } {
 
 export type Progress = (done: number, total: number, msg: string) => void;
 
-export async function resolveProfileIdentity(riot: string, requestedRegion?: string): Promise<{ puuid: string; riot: string; region: string; cached: boolean }> {
+type HenrikAccount = {
+  puuid: string;
+  region: string;
+  account_level?: number;
+  card?: { id?: string; small?: string; large?: string; wide?: string };
+};
+
+export async function resolveProfileIdentity(riot: string, requestedRegion?: string): Promise<{ puuid: string; riot: string; region: string; profile?: PlayerRegistryMeta; cached: boolean }> {
   const [name, tag] = riot.split("#");
   if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
   const canonical = `${name}#${tag}`;
   const known = (await getPlayers()).find((player) => player.riot.toLowerCase() === canonical.toLowerCase());
-  if (known) return { ...known, cached: true };
+  if (known?.profile && known.updatedAt && Date.now() - known.updatedAt < ACCOUNT_PROFILE_TTL_MS) {
+    return { ...known, cached: true };
+  }
   if (!KEY) throw new Error("HENRIK_API_KEY not configured on the server.");
-  const account = await henrikGet<{ puuid: string; region: string }>(`/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`);
+  const account = await henrikGet<HenrikAccount>(`/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`);
   const region = requestedRegion || account.region;
-  await addPlayer(account.puuid, canonical, region);
-  return { puuid: account.puuid, riot: canonical, region, cached: false };
+  const card = account.card?.small ? {
+    id: account.card.id || "",
+    small: account.card.small,
+    large: account.card.large || account.card.small,
+    wide: account.card.wide || account.card.large || account.card.small,
+  } : null;
+  const profile: PlayerRegistryMeta = {
+    account_level: account.account_level || 0,
+    platform: "PC",
+    card,
+  };
+  await addPlayer(account.puuid, canonical, region, profile);
+  return { puuid: account.puuid, riot: canonical, region, profile, cached: false };
 }
 
 export async function analyzeProfile(
@@ -690,6 +712,10 @@ export async function analyzeProfile(
   const identity = await resolveProfileIdentity(`${name}#${tag}`, region);
   const puuid = identity.puuid;
   region = identity.region;
+  const profile = identity.profile ? {
+    ...identity.profile,
+    palette: await dominantPalette(identity.profile.card?.small),
+  } : undefined;
 
   step(0, 0, "Fetching match list…");
   let tmatches: TMatch[] = [];
@@ -763,6 +789,7 @@ export async function analyzeProfile(
         elo: e.elo ?? 0,
         ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0),
         rank: e.tier?.name ?? e.currenttierpatched ?? "",
+        rank_icon: e.tier?.images?.small ?? e.images?.small ?? null,
         refunded_rr: e.refunded_rr ?? 0,
         was_derank_protected: e.was_derank_protected ?? false,
       });
@@ -770,12 +797,12 @@ export async function analyzeProfile(
   await mergeMmr(puuid, recs);
   const storedRaw = await getMmr(puuid);
 
-  type MmrRec = { id: string; rr: number; elo: number; ts: number; rank: string };
+  type MmrRec = { id: string; rr: number; elo: number; ts: number; rank: string; rank_icon?: string | null };
   let combined: MmrRec[] = [];
   for (const [id, v] of Object.entries(storedRaw)) {
     try {
       const o = JSON.parse(v);
-      combined.push({ id, rr: o.rr ?? 0, elo: o.elo ?? 0, ts: o.ts ?? 0, rank: o.rank ?? "" });
+      combined.push({ id, rr: o.rr ?? 0, elo: o.elo ?? 0, ts: o.ts ?? 0, rank: o.rank ?? "", rank_icon: o.rank_icon ?? null });
     } catch {
       /* skip malformed */
     }
@@ -784,7 +811,7 @@ export async function analyzeProfile(
   if (!combined.length) {
     combined = mmr.map((e) => ({
       id: e.match_id, rr: e.last_change ?? e.mmr_change_to_last_game ?? 0, elo: e.elo ?? 0,
-      ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0), rank: e.tier?.name ?? e.currenttierpatched ?? "",
+      ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0), rank: e.tier?.name ?? e.currenttierpatched ?? "", rank_icon: e.tier?.images?.small ?? e.images?.small ?? null,
     }));
   }
 
@@ -966,6 +993,8 @@ export async function analyzeProfile(
         kd: Math.round((k / Math.max(1, d)) * 100) / 100, hs: g.hs,
         damage_delta: g.damage_delta, kast: g.kast, bucket: g.bucket,
         rr: rrById.get(g.match_id) ?? null,
+        rank: mmrById.get(g.match_id)?.rank || "",
+        rank_icon: mmrById.get(g.match_id)?.rank_icon ?? null,
         performance: g.performance,
       };
     });
@@ -977,6 +1006,7 @@ export async function analyzeProfile(
       elo: c.elo,
       rr_change: c.rr,
       rank: c.rank,
+      rank_icon: c.rank_icon ?? null,
       match_id: c.id,
     }));
 
@@ -985,6 +1015,7 @@ export async function analyzeProfile(
     riot: `${name}#${tag}`,
     region,
     season: seasonName,
+    profile,
     rank: { name: curRank, rr: curRR, elo: curElo, card },
     totals: { games: n, wins, losses, draws, winrate: recordWinrate },
     buckets: {
@@ -1162,6 +1193,7 @@ async function captureMmr(riot: string, region: string, puuid: string): Promise<
         elo: e.elo ?? 0,
         ts: e.date_raw ?? (e.date ? Date.parse(e.date) / 1000 : 0),
         rank: e.tier?.name ?? e.currenttierpatched ?? "",
+        rank_icon: e.tier?.images?.small ?? e.images?.small ?? null,
         refunded_rr: e.refunded_rr ?? 0,
         was_derank_protected: e.was_derank_protected ?? false,
       });

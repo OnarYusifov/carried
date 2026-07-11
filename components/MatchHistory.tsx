@@ -1,116 +1,111 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { BUCKET_BY_KEY } from "@/lib/colors";
-import { matchRating, type MatchGrade } from "@/lib/rating";
-import type { AnalysisResult, Bucket } from "@/lib/types";
-import { Badge } from "@/components/ui/badge";
-import Tooltip from "@/components/Tooltip";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { GRADE_COLORS, matchRating } from "@/lib/rating";
+import type { AnalysisResult } from "@/lib/types";
 
-const SHORT: Record<Bucket, string> = {
-  carried: "Carried",
-  got_carried: "Got carried",
-  dragged: "Dragged",
-  costed: "Costed",
-  neutral: "Neutral",
-  draw: "Draw",
-};
+const RESULT_COLOR = {
+  Win: "#35D99A",
+  Draw: "#9AA4B2",
+  Loss: "#FF637D",
+} as const;
+
+function signed(value: number) {
+  return `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+}
 
 export default function MatchHistory({ result }: { result: AnalysisResult }) {
   const query = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
+  const rankByMatch = new Map(result.elo_series.map((point) => [point.match_id, point]));
 
   return (
-    <Card>
-      <CardHeader className="border-b border-border/25">
-        <CardTitle className="uppercase tracking-[0.16em]">Career · {result.games.length} games this Act</CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="border-b-0 bg-white/[0.025] hover:bg-white/[0.025]">
-              <TableHead>Match</TableHead>
-              <TableHead>Verdict</TableHead>
-              <TableHead>Rating <Tooltip text="VLR-style impact rating centered at 1.0. K/D and ACS carry the most weight, with damage delta and KAST completing the score. All four are measured relative to teammates." /></TableHead>
-              <TableHead className="text-right">Score</TableHead>
-              <TableHead className="hidden text-right sm:table-cell">Performance</TableHead>
-              <TableHead className="text-right">RR</TableHead>
-              <TableHead><span className="sr-only">Open match</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {result.games.map((game) => {
-              const meta = BUCKET_BY_KEY[game.bucket];
-              const win = game.result === "Win";
-              const rating = matchRating(game.performance);
-              return (
-                <TableRow key={game.id} className="group relative cursor-pointer border-b-0 odd:bg-transparent even:bg-white/[0.025] hover:bg-white/[0.05] content-visibility-auto">
-                  <TableCell className="min-w-40">
-                    <Link
-                      href={`/match/${game.id}?${query}`}
-                      aria-label={`Open ${game.map} match`}
-                      className="absolute inset-0 z-20 block focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-300"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-0 w-44 bg-cover bg-center opacity-30"
-                      style={{
-                        backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)})`,
-                        maskImage: "linear-gradient(to right, black 0%, black 30%, transparent 100%)",
-                        WebkitMaskImage: "linear-gradient(to right, black 0%, black 30%, transparent 100%)",
-                      }}
-                    />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={game.agent_icon ? `/api/img?u=${encodeURIComponent(game.agent_icon)}` : `/api/agent-image?name=${encodeURIComponent(game.agent)}`}
-                      alt=""
-                      width={36}
-                      height={36}
-                      className="pointer-events-none absolute left-3 top-1/2 z-10 size-9 -translate-y-1/2 object-contain"
-                    />
-                    <div className="pointer-events-none relative z-10 block pl-16 font-semibold">
-                      {game.map}
-                      <span className="block text-xs font-normal text-muted-foreground">{game.agent} · {game.date.slice(5)}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="outline" style={{ borderColor: `${meta.hex}88`, color: meta.hex, background: `${meta.hex}12` }}>
-                      {SHORT[game.bucket]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className={`flex size-8 items-center justify-center border text-xs font-extrabold ${gradeColor(rating.grade)}`}>{rating.grade}</span>
-                      <span className="tabular-data font-semibold">{rating.rating.toFixed(2)}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className={`tabular-data text-right font-bold ${game.result === "Draw" ? "text-violet-300" : win ? "text-emerald-300" : "text-rose-300"}`}>
-                    {game.score}
-                  </TableCell>
-                  <TableCell className="hidden text-right sm:table-cell">
-                    <span className="tabular-data font-semibold">{game.acs} ACS</span>
-                    <span className="block text-xs text-muted-foreground">{game.kda} · {game.kast}% KAST</span>
-                  </TableCell>
-                  <TableCell className={`tabular-data text-right font-bold ${game.rr == null ? "text-muted-foreground" : game.rr >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
-                    {game.rr == null ? "—" : `${game.rr >= 0 ? "+" : ""}${game.rr}`}
-                  </TableCell>
-                  <TableCell className="w-10 text-right"><ChevronRight aria-hidden="true" className="ml-auto size-4 text-muted-foreground" /></TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
+    <section className="overflow-hidden rounded-xl border border-white/20 bg-black/40 shadow-[0_0_0_1px_rgba(231,233,238,0.05)]">
+      <div className="flex items-center justify-between px-5 py-4 text-white">
+        <h2 className="text-3xl font-semibold tracking-[-0.04em]">Career</h2>
+        <span className="tabular-data text-xl">{result.games.length} games</span>
+      </div>
 
-function gradeColor(grade: MatchGrade): string {
-  if (grade === "SS") return "border-amber-300/50 bg-amber-300/10 text-amber-200";
-  if (grade === "S") return "border-violet-300/50 bg-violet-300/10 text-violet-200";
-  if (grade === "A") return "border-emerald-300/50 bg-emerald-300/10 text-emerald-200";
-  if (grade === "B") return "border-sky-300/40 bg-sky-300/10 text-sky-200";
-  if (grade === "C") return "border-white/25 bg-white/5 text-white/65";
-  if (grade === "D") return "border-orange-300/40 bg-orange-300/10 text-orange-200";
-  return "border-rose-400/50 bg-rose-400/15 text-rose-200";
+      <div>
+        {result.games.map((game) => {
+          const rating = matchRating(game.performance);
+          const resultColor = RESULT_COLOR[game.result];
+          const rankPoint = rankByMatch.get(game.id);
+          const rank = game.rank || rankPoint?.rank || "";
+          const rankIcon = game.rank_icon || rankPoint?.rank_icon
+            ? `/api/img?u=${encodeURIComponent(game.rank_icon || rankPoint?.rank_icon || "")}`
+            : rank
+              ? `/api/rank-tier-icon?rank=${encodeURIComponent(rank)}`
+              : null;
+          return (
+            <Link
+              key={game.id}
+              href={`/match/${game.id}?${query}`}
+              aria-label={`Open ${game.map} match`}
+              className="group relative grid min-h-[100px] grid-cols-[minmax(0,1fr)_72px] items-center overflow-hidden text-white transition-[box-shadow] duration-150 focus-visible:z-10 active:scale-[0.99] md:grid-cols-[minmax(280px,1fr)_minmax(300px,auto)_115px_72px]"
+            >
+              <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)})` }} />
+              <span className="absolute inset-0 bg-black/50" />
+              <span
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${resultColor}D9 0%, ${resultColor}8F 24%, rgba(0,0,0,0.24) 57%, rgba(0,0,0,0.9) 100%)`,
+                }}
+              />
+              <span
+                className="absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                style={{ backgroundColor: `${resultColor}24`, boxShadow: `inset 4px 0 0 ${resultColor}` }}
+              />
+
+              <span className="relative z-10 col-start-1 row-start-1 flex min-w-0 items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={game.agent_icon ? `/api/img?u=${encodeURIComponent(game.agent_icon)}` : `/api/agent-image?name=${encodeURIComponent(game.agent)}`}
+                  alt=""
+                  width={100}
+                  height={100}
+                  className="size-[100px] shrink-0 object-cover"
+                />
+                <span className="min-w-0 py-2">
+                  <strong className="block truncate text-3xl tracking-[-0.05em]">{game.map}</strong>
+                  <span className="mt-0.5 block truncate text-lg font-light tracking-[-0.04em]">{game.agent}</span>
+                </span>
+                {rankIcon && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={rankIcon}
+                    alt={rank ? `${rank} rank` : "Match rank"}
+                    title={rank || "Match rank"}
+                    width={56}
+                    height={56}
+                    className="ml-auto size-14 shrink-0 object-contain md:mr-3"
+                  />
+                )}
+              </span>
+
+              <span className="tabular-data relative z-10 col-span-2 row-start-2 grid grid-cols-3 gap-x-4 gap-y-2 px-4 pb-4 pt-2 text-white md:col-span-1 md:col-start-2 md:row-start-1 md:px-4 md:py-0">
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">K/D</span><strong className="block text-base leading-5">{game.kd.toFixed(2)}</strong></span>
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">K / D / A</span><strong className="block text-base leading-5">{game.kda}</strong></span>
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">DD/R</span><strong className="block text-base leading-5">{signed(game.damage_delta)}</strong></span>
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">ACS</span><strong className="block text-base leading-5">{game.acs.toFixed(1)}</strong></span>
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">HS%</span><strong className="block text-base leading-5">{game.hs.toFixed(1)}%</strong></span>
+                <span><span className="block text-[10px] font-semibold uppercase tracking-[0.08em]">KAST</span><strong className="block text-base leading-5">{game.kast.toFixed(1)}%</strong></span>
+              </span>
+
+              <span className="tabular-data relative z-10 col-start-3 row-start-1 hidden text-center font-sans text-4xl font-medium tracking-[-0.05em] md:block">{game.score}</span>
+
+              <span className="relative z-10 col-start-2 row-start-1 flex items-center justify-end pr-2 md:col-start-4">
+                <span
+                  className="grid size-[62px] shrink-0 place-items-center rounded-md text-4xl font-bold text-black"
+                  style={{ backgroundColor: GRADE_COLORS[rating.grade] }}
+                  aria-label={`Tier ${rating.grade}`}
+                >
+                  {rating.grade}
+                </span>
+              </span>
+
+              <span className="tabular-data relative z-10 col-span-2 row-start-3 pb-3 pl-[112px] font-sans text-2xl font-medium md:hidden">{game.score}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
 }

@@ -125,7 +125,7 @@ function Performance({ data }: { data: MatchDetail }) {
           <h2 className="text-sm uppercase tracking-[0.2em] text-white/45">Performance model</h2>
           <div className="mt-1 flex items-center gap-3 text-xl font-bold">
             <span>{state} · {data.performance.score > 0 ? "+" : ""}{data.performance.score}</span>
-            <Badge variant="outline" className="border-sky-300/40 bg-sky-300/10 text-sky-200">{rating.grade} · {rating.rating.toFixed(2)}</Badge>
+            <Badge variant="outline" className="border-sky-300/40 bg-sky-300/10 text-sky-200">Tier {rating.grade}</Badge>
           </div>
         </div>
         <div className="text-xs uppercase tracking-widest text-white/40">Mean + median vs teammates</div>

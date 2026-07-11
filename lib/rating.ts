@@ -1,6 +1,15 @@
 import type { PerformanceDebug } from "./types";
 
-export type MatchGrade = "SS" | "S" | "A" | "B" | "C" | "D" | "F";
+export type MatchGrade = "S" | "A" | "B" | "C" | "D" | "F";
+
+export const GRADE_COLORS: Record<MatchGrade, string> = {
+  S: "#FFBE17",
+  A: "#35D99A",
+  B: "#7C8CFF",
+  C: "#F5B942",
+  D: "#FF8FA3",
+  F: "#9AA4B2",
+};
 
 const WEIGHTS = {
   acs: 0.25,
@@ -16,22 +25,21 @@ const DEVIATION_SCALE = {
   kast: 10,
 } as const;
 
-export function matchRating(performance: PerformanceDebug): { rating: number; grade: MatchGrade } {
+export function matchRating(performance: PerformanceDebug): { score: number; grade: MatchGrade } {
   const impact = performance.comparisons.reduce((total, comparison) => {
     const deviation = comparison.difference / DEVIATION_SCALE[comparison.metric];
     return total + deviation * WEIGHTS[comparison.metric];
   }, 0);
 
-  // A VLR-style bell curve centered at 1.0. Tanh limits outlier influence
-  // while preserving direction and separation around the average player.
-  const rating = Math.max(0.1, Math.min(2, Math.round((1 + 0.4 * Math.tanh(impact)) * 100) / 100));
+  // A bounded 0–100 impact score. Fifty is the teammate-relative midpoint;
+  // tanh keeps one extreme metric from overwhelming the full performance.
+  const score = Math.max(0, Math.min(100, Math.round(50 + 50 * Math.tanh(impact))));
 
-  const grade: MatchGrade = rating >= 1.4 ? "SS"
-    : rating >= 1.27 ? "S"
-      : rating >= 1.14 ? "A"
-        : rating >= 1.02 ? "B"
-          : rating >= 0.9 ? "C"
-            : rating >= 0.78 ? "D"
-              : "F";
-  return { rating, grade };
+  const grade: MatchGrade = score >= 90 ? "S"
+    : score >= 80 ? "A"
+      : score >= 70 ? "B"
+        : score >= 60 ? "C"
+          : score >= 50 ? "D"
+            : "F";
+  return { score, grade };
 }

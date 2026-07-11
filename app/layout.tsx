@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
-import { Instrument_Sans, Instrument_Serif } from "next/font/google";
+import Script from "next/script";
+import { Geist } from "next/font/google";
 import AgentationToolbar from "@/components/AgentationToolbar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
-const sans = Instrument_Sans({
+const geist = Geist({
   variable: "--font-sans",
-  subsets: ["latin"],
-});
-
-const serif = Instrument_Serif({
-  variable: "--font-serif",
-  weight: "400",
   subsets: ["latin"],
 });
 
@@ -25,7 +20,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" className={`${geist.variable} h-full`} suppressHydrationWarning>
       <body
         className="min-h-full flex flex-col"
         suppressHydrationWarning
@@ -39,6 +34,9 @@ export default function RootLayout({
         </a>
         <TooltipProvider delay={350}>{children}</TooltipProvider>
         <AgentationToolbar />
+        {process.env.NODE_ENV === "development" && (
+          <Script src="https://mcp.figma.com/mcp/html-to-design/capture.js" strategy="afterInteractive" />
+        )}
       </body>
     </html>
   );

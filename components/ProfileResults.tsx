@@ -1,53 +1,67 @@
-import Link from "next/link";
-import { ExternalLink } from "lucide-react";
 import type { AnalysisResult } from "@/lib/types";
 import Donut from "@/components/Donut";
 import RankSim from "@/components/RankSim";
 import EloChart from "@/components/EloChart";
 import MatchHistory from "@/components/MatchHistory";
-import Tooltip from "@/components/Tooltip";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
-export default function ProfileResults({ result, showProfileLink = false }: { result: AnalysisResult; showProfileLink?: boolean }) {
+export default function ProfileResults({ result }: { result: AnalysisResult }) {
+  const [name, tag = ""] = result.riot.split("#");
+  const rankIcon = result.rank.card
+    ? `/api/img?u=${encodeURIComponent(result.rank.card)}`
+    : `/api/rank-icon?riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
+  const playerCard = result.profile?.card?.small
+    ? `/api/img?u=${encodeURIComponent(result.profile.card.small)}`
+    : rankIcon;
+  const rrProgress = Math.max(0, Math.min(100, result.rank.rr));
+
   return (
-    <section className="mt-6 space-y-6">
-      <div className="space-y-6 pb-4">
-        <Card className="profile-panel [--card-spacing:--spacing(6)]">
-          <CardContent className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
-            <span className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background/45">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={result.rank.card ? `/api/img?u=${encodeURIComponent(result.rank.card)}` : `/api/rank-icon?riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`} alt={result.rank.name} width={56} height={56} loading="lazy" className="size-14 object-contain" />
-            </span>
-            <div className="min-w-0">
-              <div className="text-2xl font-bold leading-tight">{result.riot}</div>
-              <div className="mt-1 text-sm text-white/50">{result.rank.name} · {result.rank.rr} RR · {result.season} · {result.region.toUpperCase()}</div>
-              {showProfileLink && result.puuid && (
-                <Link href={`/profile/${result.puuid}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-3 min-h-9 w-fit font-semibold")}>
-                  <ExternalLink aria-hidden="true" className="size-4" />
-                  Open persistent profile
-                </Link>
-              )}
+    <section className="mt-5 space-y-5">
+      <header className="flex min-h-[100px] flex-col justify-between gap-5 overflow-hidden rounded-xl py-5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={playerCard} alt="" width={60} height={60} className="size-[60px] shrink-0 border border-white object-cover outline outline-1 outline-white/10" />
+          <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+            <h1 className="truncate text-2xl font-bold tracking-[-0.03em]">
+              <span>{name}</span><span className="text-white/50">#{tag}</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="rounded-md bg-white/20 px-2.5 py-2 text-sm font-semibold">{result.profile?.platform || "PC"}</span>
+              {!!result.profile?.account_level && <span className="rounded-md bg-white/20 px-2.5 py-2 text-sm font-semibold">Level {result.profile.account_level}</span>}
             </div>
-            <div className="sm:ml-auto sm:text-right">
-              <div className="flex items-center justify-center text-3xl font-extrabold sm:justify-end">
-                {result.totals.winrate}%
-                <Tooltip text={`Draws excluded: ${result.totals.wins} wins from ${result.totals.wins + result.totals.losses} decided matches.`} />
-              </div>
-              <div className="mt-1 text-sm text-white/45">{result.totals.wins}W · {result.totals.losses}L{result.totals.draws ? ` · ${result.totals.draws}D` : ""}</div>
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
+        <div className="flex shrink-0 items-center gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={rankIcon} alt={`${result.rank.name} rank icon`} width={56} height={56} className="size-14 object-contain" />
+          <div className="w-[200px]">
+            <div className="flex items-end justify-between gap-4 font-semibold text-[#6AE2AF]">
+              <span className="text-xl">{result.rank.name}</span>
+              <span className="tabular-data text-base">{result.rank.rr} RR</span>
+            </div>
+            <div className="mt-1.5 flex h-[5px] w-full overflow-hidden bg-[#636363]">
+              <span className="h-full bg-[#6AE2AF]" style={{ width: `${rrProgress}%` }} />
+            </div>
+            <div className="mt-1 flex justify-between text-sm text-white/50">
+              <span className="tabular-data">{result.totals.winrate}% WR</span>
+              <span className="tabular-data">{result.totals.wins}W-{result.totals.losses}L{result.totals.draws ? `-${result.totals.draws}D` : ""}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Donut result={result} />
-        <RankSim result={result} />
-        <EloChart series={result.elo_series} hasGaps={result.sim.trajectory.has_rr_gaps} />
-        <MatchHistory result={result} />
-        <p className="pb-2 text-center text-xs text-white/30">
-          Buckets compare ACS, K/D, damage delta per round, and KAST against teammate mean and median. Data: HenrikDev API + tracker.gg · Current Act only.
-        </p>
+        <div className="min-w-0 space-y-5">
+          <RankSim result={result} />
+          <EloChart series={result.elo_series} hasGaps={result.sim.trajectory.has_rr_gaps} />
+          <MatchHistory result={result} />
+        </div>
       </div>
+
+      <p className="pb-2 text-center text-xs text-white/30">
+        Tiers compare ACS, K/D, damage delta per round, and KAST against teammate mean and median. Data: HenrikDev API + tracker.gg · Current Act only.
+      </p>
     </section>
   );
 }

@@ -1,6 +1,17 @@
 import { promises as fs } from "fs";
 import path from "path";
 import Redis from "ioredis";
+import type { PlayerProfileMeta } from "./types";
+
+export type PlayerRegistryMeta = Omit<PlayerProfileMeta, "palette">;
+
+export interface RegisteredPlayer {
+  puuid: string;
+  riot: string;
+  region: string;
+  profile?: PlayerRegistryMeta;
+  updatedAt?: number;
+}
 
 /**
  * Cache for raw Henrik match JSON, keyed by match_id. Matches are SHARED
@@ -85,11 +96,12 @@ export async function getMmr(puuid: string): Promise<Record<string, string>> {
 
 /** Registry of every player we've seen, so a background job can keep polling
  *  their RR before it scrolls off Henrik's window. Hash `players`: puuid -> {riot,region}. */
-export async function addPlayer(puuid: string, riot: string, region: string): Promise<void> {
+export async function addPlayer(puuid: string, riot: string, region: string, profile?: PlayerRegistryMeta): Promise<void> {
+  const record = { riot, region, profile, updatedAt: Date.now() };
   const r = getRedis();
   if (r) {
     try {
-      await r.hset("players", { [puuid]: JSON.stringify({ riot, region }) });
+      await r.hset("players", { [puuid]: JSON.stringify(record) });
     } catch {
       /* ignore */
     }
@@ -97,30 +109,30 @@ export async function addPlayer(puuid: string, riot: string, region: string): Pr
   }
   try {
     await fs.mkdir(path.dirname(PLAYER_FILE), { recursive: true });
-    let players: Record<string, { riot: string; region: string }> = {};
+    let players: Record<string, Omit<RegisteredPlayer, "puuid">> = {};
     try { players = JSON.parse(await fs.readFile(PLAYER_FILE, "utf-8")); } catch { /* first write */ }
-    players[puuid] = { riot, region };
+    players[puuid] = record;
     await fs.writeFile(PLAYER_FILE, JSON.stringify(players), "utf-8");
   } catch {
     /* ignore */
   }
 }
 
-export async function getPlayers(): Promise<{ puuid: string; riot: string; region: string }[]> {
+export async function getPlayers(): Promise<RegisteredPlayer[]> {
   const r = getRedis();
   if (r) {
     try {
       const h = await r.hgetall("players");
       return Object.entries(h).map(([puuid, v]) => {
         const o = JSON.parse(v);
-        return { puuid, riot: o.riot, region: o.region };
+        return { puuid, riot: o.riot, region: o.region, profile: o.profile, updatedAt: o.updatedAt };
       });
     } catch {
       return [];
     }
   }
   try {
-    const players = JSON.parse(await fs.readFile(PLAYER_FILE, "utf-8")) as Record<string, { riot: string; region: string }>;
+    const players = JSON.parse(await fs.readFile(PLAYER_FILE, "utf-8")) as Record<string, Omit<RegisteredPlayer, "puuid">>;
     return Object.entries(players).map(([puuid, value]) => ({ puuid, ...value }));
   } catch {
     return [];

@@ -29,6 +29,20 @@ export interface BucketStat {
   pct: number;
 }
 
+export interface PlayerCardArt {
+  id: string;
+  small: string;
+  large: string;
+  wide: string;
+}
+
+export interface PlayerProfileMeta {
+  account_level: number;
+  platform: "PC" | "CONSOLE";
+  card: PlayerCardArt | null;
+  palette: string[];
+}
+
 export interface CostGame {
   id: string;
   date: string;
@@ -58,6 +72,7 @@ export interface AnalysisResult {
   riot: string;
   region: string;
   season: string;
+  profile?: PlayerProfileMeta;
   rank: { name: string; rr: number; elo: number; card: string | null };
   totals: { games: number; wins: number; losses: number; draws: number; winrate: number };
   buckets: Record<Bucket, BucketStat>;
@@ -149,6 +164,8 @@ export interface GameRow {
   kast: number;
   bucket: Bucket;
   rr: number | null;
+  rank?: string;
+  rank_icon?: string | null;
   performance: PerformanceDebug;
 }
 
@@ -158,6 +175,7 @@ export interface EloPoint {
   elo: number;
   rr_change: number;
   rank: string;
+  rank_icon?: string | null;
   match_id: string;
 }
 

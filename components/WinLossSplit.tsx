@@ -97,8 +97,8 @@ function NeutralStrip({ result }: { result: AnalysisResult }) {
 export default function WinLossSplit({ result }: { result: AnalysisResult }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <VerdictBar heading="Above team, W/L" left={result.wins_split.carried} right={result.losses_split.dragged} leftColor="#34d399" rightColor="#fbbf24" leftLabel="You carried" rightLabel="Dragged down" />
-      <VerdictBar heading="Below team, W/L" left={result.wins_split.got_carried} right={result.losses_split.costed} leftColor="#38bdf8" rightColor="#fb7185" leftLabel="Got carried" rightLabel="You costed" />
+      <VerdictBar heading="Above team, W/L" left={result.wins_split.carried} right={result.losses_split.dragged} leftColor="#35D99A" rightColor="#7C8CFF" leftLabel="Carried" rightLabel="Stranded" />
+      <VerdictBar heading="Below team, W/L" left={result.wins_split.got_carried} right={result.losses_split.costed} leftColor="#F5B942" rightColor="#FF637D" leftLabel="Covered" rightLabel="Costed" />
       <NeutralStrip result={result} />
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock3, Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
+import { Clock3, Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
 import type { AnalysisJobStatus, AnalysisResult } from "@/lib/types";
 import ProfileResults from "@/components/ProfileResults";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -106,7 +106,7 @@ export default function ProfileAnalysis({
   const pct = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0;
 
   return (
-    <section className="mt-6 space-y-5">
+    <section className="mt-5 space-y-5">
       {(queued || running || failed) && job && (
         <Card className="overflow-hidden border-sky-300/25 bg-sky-300/[0.045] py-0">
           <CardContent className="p-5">
@@ -146,12 +146,12 @@ export default function ProfileAnalysis({
 
       {cachedResult ? (
         <>
-          <div className="flex flex-col gap-3 rounded-xl border border-emerald-300/20 bg-emerald-300/[0.035] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-h-[70px] flex-col gap-3 rounded-xl border border-white/20 bg-black/10 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <Database className="size-4 text-emerald-300" />
-              <p className="text-sm text-emerald-50"><span className="font-semibold">Cached profile</span> · {savedAtLabel(cacheUpdatedAt)}</p>
+              <Database className="size-4 text-white/70" />
+              <p className="text-sm text-white/80"><span className="font-semibold text-white">Cached profile</span> · {savedAtLabel(cacheUpdatedAt)}</p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setConfirmRefresh(true)} disabled={!!job && !failed}><RefreshCw /> Re-analyze</Button>
+            <Button variant="ghost" size="sm" className="bg-transparent hover:bg-transparent hover:text-white" onClick={() => setConfirmRefresh(true)} disabled={!!job && !failed}><RefreshCw /> Re-analyze</Button>
           </div>
           <ProfileResults result={cachedResult} />
         </>
