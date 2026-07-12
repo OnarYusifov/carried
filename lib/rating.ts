@@ -12,34 +12,53 @@ export const GRADE_COLORS: Record<MatchGrade, string> = {
 };
 
 const WEIGHTS = {
-  acs: 0.25,
-  kd: 0.35,
+  acs: 0.3,
+  kd: 0.3,
   damage_delta: 0.2,
   kast: 0.2,
 } as const;
 
-const DEVIATION_SCALE = {
-  acs: 25,
-  kd: 25,
-  damage_delta: 20,
-  kast: 10,
-} as const;
+function clamp(value: number, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Convert each raw match stat to an intuitive 0-100 performance component.
+ * A score of 50 represents a healthy competitive baseline, while 100 is an
+ * exceptional match. Team-relative comparisons remain responsible for the
+ * Carried/Covered/Stranded/Costed labels; the tier should describe the actual
+ * stat line instead of punishing a player for having strong teammates.
+ */
+function componentScores(performance: PerformanceDebug) {
+  const { acs, kd, damage_delta, kast } = performance.metrics;
+  return {
+    // 200 ACS is baseline; 350 ACS reaches the top of the scale.
+    acs: clamp(50 + (acs - 200) / 3),
+    // 1.0 K/D is baseline; 2.0 K/D reaches the top of the scale.
+    kd: clamp(50 + (kd - 1) * 50),
+    // Damage delta is centered on zero; +/-100 damage/round spans the scale.
+    damage_delta: clamp(50 + damage_delta * 0.5),
+    // 70% KAST is baseline; 90% KAST reaches the top of the scale.
+    kast: clamp(50 + (kast - 70) * 2.5),
+  };
+}
 
 export function matchRating(performance: PerformanceDebug): { score: number; grade: MatchGrade } {
-  const impact = performance.comparisons.reduce((total, comparison) => {
-    const deviation = comparison.difference / DEVIATION_SCALE[comparison.metric];
-    return total + deviation * WEIGHTS[comparison.metric];
-  }, 0);
+  const components = componentScores(performance);
+  const score = Math.round(
+    components.acs * WEIGHTS.acs
+    + components.kd * WEIGHTS.kd
+    + components.damage_delta * WEIGHTS.damage_delta
+    + components.kast * WEIGHTS.kast,
+  );
 
-  // A bounded 0–100 impact score. Fifty is the teammate-relative midpoint;
-  // tanh keeps one extreme metric from overwhelming the full performance.
-  const score = Math.max(0, Math.min(100, Math.round(50 + 50 * Math.tanh(impact))));
-
-  const grade: MatchGrade = score >= 90 ? "S"
-    : score >= 80 ? "A"
-      : score >= 70 ? "B"
-        : score >= 60 ? "C"
-          : score >= 50 ? "D"
+  // Wide, descriptive bands: S is exceptional, C is around the competitive
+  // baseline, and F is reserved for genuinely poor all-around performances.
+  const grade: MatchGrade = score >= 85 ? "S"
+    : score >= 70 ? "A"
+      : score >= 55 ? "B"
+        : score >= 40 ? "C"
+          : score >= 25 ? "D"
             : "F";
   return { score, grade };
 }

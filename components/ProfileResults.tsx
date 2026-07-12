@@ -60,7 +60,7 @@ export default function ProfileResults({ result }: { result: AnalysisResult }) {
       </div>
 
       <p className="pb-2 text-center text-xs text-white/30">
-        Tiers compare ACS, K/D, damage delta per round, and KAST against teammate mean and median. Data: HenrikDev API + tracker.gg · Current Act only.
+        Tiers grade the player’s ACS, K/D, damage delta per round, and KAST against competitive performance baselines. Match labels add teammate-relative context. Data: HenrikDev API + tracker.gg · Current Act only.
       </p>
     </section>
   );
