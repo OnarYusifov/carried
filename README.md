@@ -51,7 +51,7 @@ The production services are:
 | `carried-web` | Existing Application | `carried.trayb.az` → port 3000 | Next.js, Better Auth, Henrik reads, upload orchestration |
 | `carried-cache` | Existing Redis Database | None | Hot cache and BullMQ; reuse it rather than creating another Redis |
 | `carried-postgres` | Native PostgreSQL Database service | None | Durable career, auth, replay, and provenance data |
-| `carried-replay-storage` | Official Dokploy MinIO template | `replays.carried.trayb.az` → S3 API port 9000 | Private replay objects and signed multipart upload transport |
+| `carried-replay-storage` | Official Dokploy MinIO template | Template-generated HTTPS hostname → S3 API port 9000 | Private replay objects and signed multipart upload transport |
 | `carried-replay-worker` | Application built from `replay-extractor/Dockerfile` | None | Dedicated replay parser/worker boundary; it remains intake-only until parser milestone approval |
 
 All five belong to the existing Carried project and `production` environment. Put shared connection values at project/environment scope and reference them from the exact services that consume them. The web and worker exchange durable state through PostgreSQL, Redis, and the private S3 bucket; they do not need a shared writable application filesystem. The MinIO template owns its persistent named volume. If a future parser needs scratch space, mount a worker-only temporary volume rather than coupling web deployments to parser files.
@@ -66,7 +66,7 @@ Dokploy must provide these secrets/environment values to `carried-web`:
 - `CONTRIBUTOR_HASH_SECRET` and `AUTH_RATE_LIMIT_SECRET`
 - `RESEND_API_KEY` and `RESEND_FROM`
 - `REPLAY_S3_ACCESS_KEY_ID`, `REPLAY_S3_SECRET_ACCESS_KEY`, and `REPLAY_S3_BUCKET`
-- `REPLAY_S3_PUBLIC_ENDPOINT` (for production, `https://replays.carried.trayb.az`)
+- `REPLAY_S3_PUBLIC_ENDPOINT` (the template's HTTPS S3 API hostname, or a reviewed custom S3 hostname)
 - `HENRIK_API_KEY` (keep the value already present on `carried-web`)
 - `CAREER_REDIS_URL` while the legacy Redis cache is being imported
 
@@ -74,11 +74,13 @@ The worker receives the same `DATABASE_URL`, `REDIS_URL`, queue name, S3 credent
 
 The S3 bucket stays private, permits multipart CORS uploads from `APP_ORIGIN`, and denies public reads. The public storage hostname exposes only MinIO's S3 API so browsers can use short-lived signed upload URLs; the MinIO console remains disabled. The worker enforces raw expiry from the database. A provider lifecycle rule that aborts incomplete multipart uploads after one day and applies the reviewed `raw/` retention policy should also be configured as defense in depth.
 
-In the original `carried-web` Domains tab, restore `carried.trayb.az`, path `/`, container port `3000`, HTTPS on, and Let's Encrypt. Do not attach that hostname to another Application or Compose stack. Import MinIO from Dokploy's template catalog instead of writing a storage Compose file from scratch. Add `replays.carried.trayb.az` only to that template's `minio` service on API port `9000`; never expose its console. Create the DNS record before requesting its certificate.
+In the original `carried-web` Domains tab, restore `carried.trayb.az`, path `/`, container port `3000`, and HTTPS. Do not attach that hostname to another Application or Compose stack. Import MinIO from Dokploy's template catalog instead of writing a storage Compose file from scratch. Keep only the template's HTTPS S3 API domain on `minio` port `9000`; never expose its console. A custom `replays.carried.trayb.az` host may replace the generated hostname after its DNS record exists.
 
 The older standalone replay-extractor quick tunnel is an experimental prototype, not a production service boundary. Preserve its data volume until it has been audited, but do not expose or reuse the unauthenticated tunnel API; deploy the repository's worker as an internal Dokploy Application instead.
 
-`REPLAY_S3_ENDPOINT=http://carried-replay-storage:9000` is intentionally private and used by containers. `REPLAY_S3_PUBLIC_ENDPOINT=https://replays.carried.trayb.az` is intentionally public and is the hostname embedded in signed browser upload URLs. Never return a private service hostname to a browser.
+The current template deployment uses its generated HTTPS S3 API URL for both `REPLAY_S3_ENDPOINT` and `REPLAY_S3_PUBLIC_ENDPOINT`. If a later storage provider exposes a private service endpoint, only `REPLAY_S3_ENDPOINT` changes; `REPLAY_S3_PUBLIC_ENDPOINT` must always be a browser-resolvable HTTPS hostname. Switching to AWS S3, R2, or another compatible provider therefore changes environment values, not application code.
+
+Dokploy's global **S3 Destinations** feature is used for database and named-volume backups. It does not automatically become application object storage, so replay uploads retain their explicit S3-compatible endpoint and credentials. The same external bucket can be configured deliberately for either responsibility with separate credentials and prefixes.
 
 ## Authentication
 
