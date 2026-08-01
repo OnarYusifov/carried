@@ -56,6 +56,7 @@ function MatchInner() {
     if (!id || !riot) { setError("Missing match ID or Riot ID."); return; }
     const query = new URLSearchParams({ id, riot });
     if (region) query.set("region", region);
+    if (puuid) query.set("puuid", puuid);
     Promise.all([
       fetch(`/api/match?${query.toString()}`).then((response) => response.json()),
       fetch(`/api/replay-coverage/${id}`).then((response) => response.ok ? response.json() : null).catch(() => null),
@@ -70,7 +71,7 @@ function MatchInner() {
       if (replayCoverage) setCoverage(replayCoverage);
       setAuthenticated(Boolean(session?.authenticated));
     }).catch(() => setError("Failed to load match."));
-  }, [params.id, riot, region]);
+  }, [params.id, riot, region, puuid]);
 
   function goBack() {
     if (window.history.length > 1) router.back();

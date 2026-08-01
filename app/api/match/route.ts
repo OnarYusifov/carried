@@ -10,11 +10,13 @@ export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id")?.trim() || "";
   const riot = req.nextUrl.searchParams.get("riot")?.trim() || "";
   const region = req.nextUrl.searchParams.get("region")?.trim() || undefined;
+  const puuidParam = req.nextUrl.searchParams.get("puuid")?.trim() || "";
+  const puuid = /^[a-zA-Z0-9_-]{16,128}$/.test(puuidParam) ? puuidParam : undefined;
   if (!id || !riot.includes("#")) {
     return Response.json({ error: "id and riot=Name#Tag are required" }, { status: 400 });
   }
   try {
-    const detail = await getMatchDetail(id, riot, region);
+    const detail = await getMatchDetail(id, riot, region, puuid);
     return Response.json(detail);
   } catch (e) {
     return Response.json(

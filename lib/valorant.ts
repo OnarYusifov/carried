@@ -1125,13 +1125,15 @@ function validPartyId(value: unknown): string | null {
   return id;
 }
 
-export async function getMatchDetail(id: string, riot: string, region?: string): Promise<MatchDetail> {
+export async function getMatchDetail(id: string, riot: string, region?: string, playerPuuid?: string): Promise<MatchDetail> {
   const [name, tag] = riot.split("#");
   if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
-  const acc = await henrikGet<{ puuid: string; region: string }>(
+  const knownPlayer = playerPuuid
+    ? null
+    : (await getPlayers()).find((player) => player.riot.toLowerCase() === riot.toLowerCase());
+  const puuid = playerPuuid || knownPlayer?.puuid || (await henrikGet<{ puuid: string; region: string }>(
     `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
-  );
-  const puuid = acc.puuid;
+  )).puuid;
 
   const data = await getMatch(id);
   const md = data.metadata;
