@@ -1,0 +1,38 @@
+diff --git a/src/CliReader/JsonExport/ReplayExportManifestWriter.cs b/src/CliReader/JsonExport/ReplayExportManifestWriter.cs
+index 9922e70..5f52f9c 100644
+--- a/src/CliReader/JsonExport/ReplayExportManifestWriter.cs
++++ b/src/CliReader/JsonExport/ReplayExportManifestWriter.cs
+@@ -7,7 +7,7 @@ namespace CliReader.JsonExport;
+
+ internal sealed class ReplayExportManifestWriter
+ {
+-    private const int SchemaVersion = 4;
++    private const int SchemaVersion = 5;
+
+     public void Write(
+         string outputDirectory,
+@@ -67,7 +67,23 @@ internal sealed class ReplayExportManifestWriter
+         writer.WriteNumber("source_size_bytes", sourceSize);
+         writer.WriteString("replay_build", version.Branch);
+         writer.WriteString("replay_version", $"{version.Major}.{version.Minor}.{version.Patch}");
+         writer.WriteNumber("replay_changelist", version.Changelist);
++        writer.WriteNumber("replay_timestamp_ticks", context.ReplayInfo.Timestamp);
++        if (context.ReplayInfo.Timestamp is >= 0 and <= 3155378975999999999)
++        {
++            writer.WriteString(
++                "replay_recorded_at",
++                new DateTimeOffset(context.ReplayInfo.Timestamp, TimeSpan.Zero));
++        }
++        writer.WriteStartArray("levels");
++        foreach (var level in context.ReplayHeader.LevelNamesAndTimes)
++        {
++            writer.WriteStartObject();
++            writer.WriteString("name", level.LevelName);
++            writer.WriteNumber("time_ms", level.TimeInMs);
++            writer.WriteEndObject();
++        }
++        writer.WriteEndArray();
+         writer.WriteNumber("duration_ms", context.ReplayInfo.LengthInMs);
+         writer.WriteString("parse_profile", profileName);
+         writer.WriteString("parser_assembly", parserAssembly.GetName().Name);
+         writer.WriteString("parser_version", ParserVersion(parserAssembly));

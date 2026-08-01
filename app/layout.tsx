@@ -29,6 +29,12 @@ export default function RootLayout({
           backgroundAttachment: "fixed",
         }}
       >
+        <template
+          data-impeccable-direction
+          dangerouslySetInnerHTML={{
+            __html: "<!-- DIRECTION: FORM=approved stats-first match report (third revised composition); SEED=16c9bed0; CANON=beta profile and PUUID career flow plus Leetify/SCOPE-like report; STRUCTURE=beta profile history -> match report -> secondary exact upload, with public bulk contribution; AVOID=replay-first product framing, invented metrics, nested card grids, internal agent codenames. FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md -->",
+          }}
+        />
         <a href="#main-content" className="fixed left-3 top-3 z-[100001] -translate-y-20 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-transform duration-150 focus:translate-y-0">
           Skip to content
         </a>

@@ -1,0 +1,4 @@
+.git
+data/jobs
+node_modules
+npm-debug.log

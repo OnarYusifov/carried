@@ -23,6 +23,9 @@ RUN apk add --no-cache curl
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/db ./db
+COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/package.json ./package.json
 # writable cache dir for shared match JSON
 RUN mkdir -p /app/.cache/matches
 EXPOSE 3000

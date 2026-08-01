@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile, type PlayerRegistryMeta } from "./cache";
+import { publicAgentName } from "./agents";
 import { dominantPalette } from "./palette";
 import type {
   AnalysisResult,
@@ -343,7 +344,7 @@ function normalizeMatch(data: any): any {
     tag: p.tag,
     team: p.team_id,
     party_id: p.party_id,
-    character: p.agent?.name || "",
+    character: publicAgentName(p.agent?.name || ""),
     agent_icon: p.assets?.agent?.small || p.agent?.display_icon || p.agent?.displayIcon || "",
     currenttier: p.tier?.id ?? 0,
     currenttier_patched: p.tier?.name || "",
@@ -580,7 +581,7 @@ function parseMatch(data: any, puuid: string): Game | null {
     map: md.map || "",
     result,
     score: `${myR}-${oppR}`,
-    agent: me.character,
+    agent: publicAgentName(me.character),
     agent_icon: me.assets?.agent?.small || me.agent_icon || null,
     acs: myAcs,
     acs_vs_team: r1(myAcs - teamAvg),
@@ -1101,17 +1102,27 @@ export async function analyzeProfile(
 // --------------------------------------------------------------------------- //
 function partyLabels(players: any[]): Map<string, string> {
   const counts = new Map<string, number>();
-  for (const p of players) counts.set(p.party_id, (counts.get(p.party_id) || 0) + 1);
+  for (const p of players) {
+    const pid = validPartyId(p.party_id);
+    if (pid) counts.set(pid, (counts.get(pid) || 0) + 1);
+  }
   const labels = new Map<string, string>();
   let n = 0;
   for (const p of players) {
-    const pid = p.party_id;
-    if ((counts.get(pid) || 0) >= 2 && !labels.has(pid)) {
+    const pid = validPartyId(p.party_id);
+    if (pid && (counts.get(pid) || 0) >= 2 && !labels.has(pid)) {
       labels.set(pid, String.fromCharCode(65 + n));
       n++;
     }
   }
   return labels;
+}
+
+function validPartyId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const id = value.trim();
+  if (!id || /^0+(?:-0+)*$/.test(id)) return null;
+  return id;
 }
 
 export async function getMatchDetail(id: string, riot: string, region?: string): Promise<MatchDetail> {
@@ -1149,7 +1160,7 @@ export async function getMatchDetail(id: string, riot: string, region?: string):
       name: p.name, tag: p.tag, team: p.team,
       side: p.team === myTeam ? "Ally" : "Enemy",
       is_me: p.puuid === puuid,
-      agent: p.character, agent_icon: p.assets?.agent?.small || p.agent_icon || null, rank: p.currenttier_patched || "",
+      agent: publicAgentName(p.character), agent_icon: p.assets?.agent?.small || p.agent_icon || null, rank: p.currenttier_patched || "",
       acs: r1(acs(p)), kills: s.kills, deaths: s.deaths, assists: s.assists,
       kd: Math.round((s.kills / Math.max(1, s.deaths)) * 100) / 100,
       damage_delta: metrics.damage_delta,

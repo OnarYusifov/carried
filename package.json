@@ -5,22 +5,32 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "test:replay": "node --import tsx --test lib/*.test.ts lib/replay/*.test.ts replay-extractor/test/*.test.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1101.0",
+    "@aws-sdk/s3-request-presigner": "^3.1101.0",
     "@base-ui/react": "^1.6.0",
+    "@radix-ui/react-dialog": "^1.1.23",
+    "@radix-ui/react-tabs": "^1.1.21",
+    "@types/pg": "^8.20.3",
     "agentation": "^3.0.2",
     "animejs": "^3.2.2",
+    "bullmq": "^6.0.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "ioredis": "^5.11.0",
-    "lucide-react": "^1.24.0",
-    "next": "16.2.10",
+    "lucide-react": "^1.28.0",
+    "next": "16.2.12",
+    "pg": "^8.22.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "recharts": "^3.8.0",
-    "sharp": "^0.34.5",
-    "tailwind-merge": "^3.6.0"
+    "sharp": "0.35.0",
+    "tailwind-merge": "^3.6.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -29,6 +39,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "tailwindcss": "^4",
+    "tsx": "^4.23.1",
     "typescript": "^5"
+  },
+  "overrides": {
+    "postcss": "8.5.18",
+    "sharp": "0.35.0"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "title": "Stats-first VALORANT match report",
+  "prompt": "A dark, dense, maintainable VALORANT match report inspired by the information hierarchy of Leetify and Scope.gg: match score and provenance header, horizontal stat-domain navigation, player detail ledger on the left, complete scoreboard and data coverage on the right. Replay upload is a secondary action and unavailable metrics are clearly gated.",
+  "approved": true,
+  "approvedAt": "2026-08-01T00:00:00.000Z",
+  "directionSeed": "16c9bed0"
+}

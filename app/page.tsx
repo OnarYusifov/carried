@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import ScanLoader from "@/components/ScanLoader";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -63,6 +64,11 @@ export default function Home() {
 
   return (
     <main id="main-content" className="mx-auto w-full max-w-6xl px-4 py-8 md:py-12">
+      <div className="mb-4 flex justify-end">
+        <Link href="/contribute" className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+          Contribute replays
+        </Link>
+      </div>
       <Card className="hero-shell overflow-hidden py-0">
         <div className="hero-copy">
           <Badge variant="outline" className="h-7 uppercase tracking-widest text-muted-foreground">

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-01T00:00:00.000Z",
+  "title": "Design System: Carried",
+  "extensions": {
+    "colorMeta": {
+      "field": { "role": "neutral", "displayName": "Field", "canonical": "#14161f", "tonalRamp": ["#0b0c12", "#14161f", "#252834", "#3a3e4c", "#595e6e", "#7f8595", "#b5bac5", "#e7e9ee"] },
+      "history": { "role": "primary", "displayName": "History Sky", "canonical": "#38bdf8", "tonalRamp": ["#082f49", "#0c4a6e", "#0369a1", "#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#e0f2fe"] },
+      "carried": { "role": "secondary", "displayName": "Carried Green", "canonical": "#34d399", "tonalRamp": ["#022c22", "#064e3b", "#047857", "#059669", "#10b981", "#34d399", "#6ee7b7", "#d1fae5"] },
+      "caution": { "role": "tertiary", "displayName": "Caution Amber", "canonical": "#fbbf24", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fef3c7"] },
+      "cost": { "role": "tertiary", "displayName": "Cost Rose", "canonical": "#fb7185", "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#e11d48", "#f43f5e", "#fb7185", "#ffe4e6"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Page and report conclusions." },
+      "body": { "displayName": "Body", "purpose": "Actions, explanations, tables, and evidence." }
+    },
+    "shadows": [],
+    "motion": [
+      { "name": "state", "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Hover, focus, and status transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    { "name": "Button", "path": "components/ui/button.tsx", "purpose": "Primary, secondary, and quiet actions" },
+    { "name": "Card", "path": "components/ui/card.tsx", "purpose": "One report task or evidence group" },
+    { "name": "Badge", "path": "components/ui/badge.tsx", "purpose": "Text-labelled state" },
+    { "name": "Dialog", "path": "components/ui/dialog.tsx", "purpose": "Exact-match replay contribution" },
+    { "name": "Tabs", "path": "components/ui/tabs.tsx", "purpose": "Match statistic domains" },
+    { "name": "Table", "path": "components/ui/table.tsx", "purpose": "Dense scoreboard data" },
+    { "name": "Progress", "path": "components/ui/progress.tsx", "purpose": "Upload and metric context" }
+  ],
+  "narrative": {
+    "northStar": "Dark match debrief",
+    "overview": "A dark, compact evidence surface that distinguishes results, supporting context, and explicit uncertainty.",
+    "keyCharacteristics": ["Dark field with solid report surfaces", "One type family", "Text-labelled semantic color", "Rows and tables for repeated data", "Stats-first match hierarchy"],
+    "rules": ["Match reports may expand to 90rem", "Replay is secondary provenance", "Unknown agent identifiers render as Unknown agent"],
+    "dos": ["Keep trusted match data authoritative", "Use timelines for sequences", "Show every operational state"],
+    "donts": ["Expose internal agent codenames", "Confuse ingestion with analysis", "Build nested card grids"]
+  }
+}

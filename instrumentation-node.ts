@@ -5,6 +5,20 @@
 export async function registerNodeInstrumentation() {
   if (!process.env.REDIS_URL) return;
 
+  if (process.env.DATABASE_URL || process.env.PGHOST) {
+    const [{ queuedJobsForRecovery }, { enqueueReplay }] = await Promise.all([
+      import("./lib/replay/repository"),
+      import("./lib/replay/queue"),
+    ]);
+    const recoverReplayJobs = () => {
+      queuedJobsForRecovery()
+        .then((jobs) => Promise.all(jobs.map((job) => enqueueReplay(job))))
+        .catch((error) => console.error("Could not recover queued replay jobs:", error));
+    };
+    recoverReplayJobs();
+    setInterval(recoverReplayJobs, 60_000);
+  }
+
   const [{ pollAllPlayers }, { isAnalysisQueueBusy, resumeAnalysisQueue }] = await Promise.all([
     import("./lib/valorant"),
     import("./lib/analysis-queue"),
