@@ -33,7 +33,10 @@ let initialized = false;
 function getRedis(): Redis | null {
   if (initialized) return redis;
   initialized = true;
-  const url = process.env.REDIS_URL;
+  // Career and match data may live in the long-running cache that predates the
+  // replay-intake stack. Keep that cache independent from the queue Redis so a
+  // deploy cannot silently replace players' history with an empty database.
+  const url = process.env.CAREER_REDIS_URL || process.env.REDIS_URL;
   if (!url) return null;
   try {
     redis = new Redis(url, {
