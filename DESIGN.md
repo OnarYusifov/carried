@@ -1,6 +1,6 @@
 ---
-name: Carried
-description: Dark, evidence-forward VALORANT player histories and match reports.
+name: VALORANT Reports beta (working label)
+description: Dark, evidence-forward VALORANT player histories and match reports; final brand undecided.
 colors:
   field: "#0c0f14"
   text: "#e7e9ee"
@@ -50,11 +50,11 @@ components:
     padding: "12px 16px"
 ---
 
-# Design System: Carried
+# Design System: VALORANT Reports beta
 
 ## Overview
 
-Carried uses the beta branch's dark, compact match-report system. Information is grouped by evidence and task, with high-contrast results, quieter supporting copy, and semantic green, sky, amber, and rose states. The persistent PUUID profile remains the canonical consumer summary; match pages expand into a dense, stats-first report. Replay contribution is presented as provenance, not as a separate product world.
+The working-title product uses a dark, compact match-report system. Information is grouped by evidence and task, with high-contrast results, quieter supporting copy, and semantic green, sky, amber, and rose states. The persistent PUUID profile remains the canonical consumer summary; match pages expand into a dense, stats-first report. Replay contribution is presented as provenance, not as a separate product world.
 
 **Key Characteristics:**
 
@@ -82,7 +82,7 @@ Geist is the display and body face. The beta home hero may retain its incumbent 
 
 ## Layout
 
-The profile content container remains 64rem wide. Match reports may expand to 90rem so the selected-player ledger and ten-player scoreboard can coexist without sacrificing scanability. Pages move from an immediately legible result into evidence and provenance. Mobile layouts collapse to one column; tabs and tables scroll horizontally where removing data would be misleading.
+The profile content container remains 64rem wide. Match reports may expand to 90rem so the selected-player ledger and ten-player scoreboard can coexist without sacrificing scanability. Pages move from an immediately legible result into evidence and provenance. Mobile layouts collapse to one column; match tabs scroll horizontally, while desktop scoreboard rows transform into compact player cards rather than forcing a wide data table into a narrow viewport.
 
 ## Elevation & Depth
 
@@ -103,7 +103,7 @@ shadcn/ui with the beta branch's `base-nova` / Base UI foundation is the maintai
 - Progress shows both a bar and a numeric or stage label.
 - Match tabs partition domains without implying that gated categories contain data.
 - Scoreboard rows select the subject of the adjacent player ledger.
-- Replay dialogs compare expected and actual Match IDs and state rerouting in plain language.
+- Replay dialogs retain raw source and pending match context in plain language. They never imply that point 1 has already verified replay identity.
 
 ## Do's and Don'ts
 

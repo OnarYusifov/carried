@@ -11,9 +11,9 @@ const geist = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Carried or Got Carried — Valorant",
+  title: "VALORANT player reports beta",
   description:
-    "Paste your Riot ID and find out which Valorant matches you carried, got carried, dragged down, or costed — plus the RR pace you could recover by cleaning up similar losses.",
+    "Search public VALORANT match history, inspect match-level performance, and contribute replay files for future detailed analysis.",
 };
 
 export default function RootLayout({

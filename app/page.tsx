@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Sparkles } from "lucide-react";
+import AppHeader from "@/components/AppHeader";
 import ScanLoader from "@/components/ScanLoader";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -63,18 +62,11 @@ export default function Home() {
   }
 
   return (
-    <main id="main-content" className="mx-auto w-full max-w-6xl px-4 py-8 md:py-12">
-      <div className="mb-4 flex justify-end">
-        <Link href="/contribute" className="rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-          Contribute replays
-        </Link>
-      </div>
-      <Card className="hero-shell overflow-hidden py-0">
+    <main id="main-content" className="mx-auto w-full max-w-6xl px-4 pb-10 md:px-7">
+      <AppHeader />
+      <Card className="hero-shell mt-8 overflow-hidden py-0">
         <div className="hero-copy">
-          <Badge variant="outline" className="h-7 uppercase tracking-widest text-muted-foreground">
-            Current Act scan
-          </Badge>
-          <h1 className="font-editorial mt-5 text-4xl font-normal leading-none md:text-7xl">
+          <h1 className="font-editorial text-4xl font-normal leading-none md:text-7xl">
             <span className="text-emerald-300">Carried</span>
             <span className="text-white/35"> / </span>
             <span className="text-sky-300">Got Carried</span>
@@ -152,7 +144,7 @@ export default function Home() {
       )}
 
       <footer className="mt-16 text-center text-xs text-white/25">
-        Carried or Got Carried · not affiliated with Riot Games
+        Independent VALORANT analysis beta · not affiliated with Riot Games
       </footer>
     </main>
   );

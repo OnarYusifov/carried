@@ -5,18 +5,17 @@ This directory contains only the executable worker for development point 1: dura
 The worker:
 
 1. accepts a durable PostgreSQL/BullMQ job created by the main Carried application;
-2. downloads the private S3-compatible `input.vrf` object into isolated scratch space;
+2. streams the private S3-compatible `input.vrf` object without expanding it;
 3. verifies its actual size and computes its SHA-256 checksum;
-4. runs the pinned parser only far enough to read replay provenance and the authoritative Match ID;
-5. marks an exact-match contribution as `matched`, a mismatch as `redirected`, a bulk contribution as `organized`, or an unresolved file as `unassigned`;
-6. stores the routing manifest and source-artifact provenance, then removes all temporary parser output;
-7. expires stale multipart sessions and retained raw objects according to policy.
+4. records known match-page context, or leaves a bulk upload explicitly unassigned;
+5. stores source provenance and a deferred-identity routing manifest;
+6. expires stale multipart sessions and retained raw objects according to policy.
 
-It does **not** publish replay-derived gameplay facts, metric calculations, averages, WPA, or coaching. Those remain gated by [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md), and changing `REPLAY_ACTIVE_MILESTONE` away from `1` makes this worker refuse to start.
+It does **not** run the replay parser, expand a replay, publish gameplay facts, calculate averages, estimate WPA, or generate coaching. Those remain gated by [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md), and changing `REPLAY_ACTIVE_MILESTONE` away from `1` makes this worker refuse to start.
 
-## Parser and agent catalog
+## Deferred parser and agent catalog
 
-The image builds and pins [`michel-giehl/ValorantReplayParser`](https://github.com/michel-giehl/ValorantReplayParser) at commit `7106d5acba980c5bdc94a193918f605e43b3c687`. [`parser-patches/replay-metadata.patch`](parser-patches/replay-metadata.patch) adds the manifest metadata needed for provenance and routing.
+The future extraction image will pin [`michel-giehl/ValorantReplayParser`](https://github.com/michel-giehl/ValorantReplayParser) and apply [`parser-patches/replay-metadata.patch`](parser-patches/replay-metadata.patch). The milestone-1 intake image deliberately excludes that parser so collection cannot accidentally trigger multi-gigabyte exports.
 
 Replay character paths may contain Riot developer codenames. [`agent-catalog.json`](agent-catalog.json) maps those internal identifiers to public agent names. Unknown identifiers stay hidden as `Unknown agent` rather than leaking a codename.
 

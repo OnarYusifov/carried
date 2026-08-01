@@ -5,7 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 export default function CostGames({ result }: { result: AnalysisResult }) {
   const games = result.cost_games;
-  const q = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
+  const q = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}&puuid=${encodeURIComponent(result.puuid)}`;
 
   if (!games.length)
     return (

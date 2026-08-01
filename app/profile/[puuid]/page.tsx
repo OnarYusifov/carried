@@ -1,11 +1,8 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import AppHeader from "@/components/AppHeader";
 import ProfileAnalysis from "@/components/ProfileAnalysis";
-import { buttonVariants } from "@/components/ui/button";
 import { getPlayers, getProfileSnapshot } from "@/lib/cache";
 import { getActiveAnalysis } from "@/lib/analysis-queue";
 import { dominantPalette } from "@/lib/palette";
-import { cn } from "@/lib/utils";
 import type { AnalysisResult } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -47,11 +44,8 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
   return (
     <main id="main-content" className="relative min-h-screen">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0" style={{ backgroundImage: meshBackground(cachedResult), backgroundAttachment: "fixed" }} />
-      <div className="relative z-10 mx-auto w-full max-w-[1368px] px-6 py-8 md:px-6 md:py-12">
-        <Link href="/" className={cn(buttonVariants({ variant: "ghost" }), "min-h-10 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground")}>
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Back to home
-        </Link>
+      <div className="relative z-10 mx-auto w-full max-w-[1368px] px-4 pb-12 md:px-6">
+        <AppHeader />
         {snapshot && cachedResult
           ? <ProfileAnalysis puuid={puuid} riot={riot!} region={region!} cachedResult={cachedResult} cacheUpdatedAt={snapshot.updatedAt} initialStatus={active} />
           : riot && region

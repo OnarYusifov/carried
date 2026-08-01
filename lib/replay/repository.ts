@@ -77,6 +77,7 @@ export async function createUploadRecord(input: {
   multipartUploadId: string;
   expectedMatchId?: string;
   contributionSource: ContributionSource;
+  playerClaim?: { puuid: string; gameName?: string; tagLine?: string };
 }): Promise<string> {
   const id = randomUUID();
   const [userId, contributorId] = principalIds(input.principal);
@@ -111,6 +112,15 @@ export async function createUploadRecord(input: {
         replayPlatformConfig.uploadSessionTtlHours,
       ],
     );
+    if (input.playerClaim) {
+      await client.query(
+        `INSERT INTO replay_player_claims(upload_id, puuid, game_name, tag_line, source, status, created_by)
+         VALUES ($1, $2, $3, $4, 'match-context', 'pending', $5)
+         ON CONFLICT (upload_id) DO NOTHING`,
+        [id, input.playerClaim.puuid, input.playerClaim.gameName || null,
+          input.playerClaim.tagLine || null, userId],
+      );
+    }
   });
   return id;
 }

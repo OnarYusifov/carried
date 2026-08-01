@@ -35,6 +35,7 @@ async function uploadFile(input: {
   file: File;
   batchId?: string;
   expectedMatchId?: string;
+  playerClaim?: { puuid: string; riot: string };
   onProgress: (value: number) => void;
 }): Promise<ReplayJobDto> {
   const grant = await apiJson<UploadGrant>("/api/replays/uploads", {
@@ -46,6 +47,11 @@ async function uploadFile(input: {
       batchId: input.batchId,
       expectedMatchId: input.expectedMatchId,
       contributionSource: input.expectedMatchId ? "exact-match" : "bulk",
+      ...(input.playerClaim ? {
+        playerPuuid: input.playerClaim.puuid,
+        playerGameName: input.playerClaim.riot.split("#")[0],
+        playerTagLine: input.playerClaim.riot.split("#").slice(1).join("#"),
+      } : {}),
     }),
   });
 
@@ -82,7 +88,7 @@ async function uploadFile(input: {
   throw new Error("The replay is safely queued, but routing is taking longer than expected.");
 }
 
-export function MatchReplayDialog({ matchId }: { matchId: string }) {
+export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; playerClaim?: { puuid: string; riot: string } }) {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [job, setJob] = useState<ReplayJobDto | null>(null);
@@ -96,7 +102,7 @@ export function MatchReplayDialog({ matchId }: { matchId: string }) {
     setJob(null);
     setProgress(1);
     try {
-      setJob(await uploadFile({ file, expectedMatchId: matchId, onProgress: setProgress }));
+      setJob(await uploadFile({ file, expectedMatchId: matchId, playerClaim, onProgress: setProgress }));
       setProgress(100);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Replay upload failed.");
@@ -114,23 +120,23 @@ export function MatchReplayDialog({ matchId }: { matchId: string }) {
         <DialogHeader>
           <DialogTitle>Add replay data for this match</DialogTitle>
           <DialogDescription>
-            Anyone with the `.vrf` file can contribute it. Carried checks the replay&apos;s real Match ID before attaching it here.
+            Choose any `.vrf` replay you have. This match is kept as context; if the file belongs elsewhere, later identity extraction will move it without discarding it.
           </DialogDescription>
         </DialogHeader>
         <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 px-5 text-center hover:border-sky-400/45">
           <FileUp className="mb-3 size-6 text-sky-300" />
           <span className="text-sm font-semibold">{file ? file.name : "Choose a VALORANT replay"}</span>
-          <span className="mt-1 text-xs text-white/40">One `.vrf` file, up to 1.5 GiB</span>
+          <span className="mt-1 text-xs text-white/40">Compact raw `.vrf` source file</span>
           <input className="sr-only" type="file" accept=".vrf" onChange={(event) => setFile(event.target.files?.[0] || null)} />
         </label>
         {(busy || progress > 0) && <Progress className="mt-4" value={progress} aria-label={`Replay upload ${progress}%`} />}
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
         {job && <RoutingResult job={job} />}
         <Button className="mt-5 w-full" onClick={submit} disabled={!file || busy}>
-          {busy ? <><Loader2 className="size-4 animate-spin" /> Checking and routing replay…</> : "Upload and verify match"}
+          {busy ? <><Loader2 className="size-4 animate-spin" /> Safely retaining replay…</> : "Upload replay"}
         </Button>
         <p className="mt-3 text-center text-xs leading-5 text-white/35">
-          If it belongs elsewhere, it is still retained and routed to its actual match. Nothing is silently discarded.
+          We retain first. Match identity and detailed extraction happen later, when that stage is ready.
         </p>
       </DialogContent>
     </Dialog>
@@ -200,7 +206,7 @@ export function BulkContributionPanel() {
       <Card>
         <CardHeader>
           <CardTitle>Contribute replay files</CardTitle>
-          <CardDescription>Select one replay or a folder. Files are uploaded directly to private object storage.</CardDescription>
+          <CardDescription>Select any replay files or a folder. No match selection is needed; files go directly to private raw storage.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -213,7 +219,7 @@ export function BulkContributionPanel() {
             <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 p-5 text-center hover:border-sky-400/45">
               <FolderUp className="mb-3 size-6 text-emerald-300" />
               <span className="text-sm font-semibold">Choose a folder</span>
-              <span className="mt-1 text-xs text-white/40">Carried finds `.vrf` files inside</span>
+              <span className="mt-1 text-xs text-white/40">We find `.vrf` files inside</span>
               <input ref={folderRef} className="sr-only" type="file" multiple onChange={(event) => select(event.target.files)} />
             </label>
           </div>
@@ -242,7 +248,7 @@ export function BulkContributionPanel() {
           <CardTitle className="flex items-center gap-2"><Database className="size-4 text-emerald-300" /> What happens next</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm leading-6 text-white/55">
-          <p>Every file is retained with a checksum and parser provenance. Its Match ID decides where it belongs.</p>
+          <p>Every file is retained with its checksum and source provenance. Known match context is recorded without expanding the replay.</p>
           <p>No averages, coaching verdicts, or win-probability claims are calculated in this foundation stage.</p>
           <div className="flex gap-2 rounded-lg border border-sky-400/15 bg-sky-400/[0.06] p-3 text-xs leading-5 text-sky-100/70">
             <Info className="mt-0.5 size-4 shrink-0 text-sky-300" /> Anonymous contributions use a private browser identifier and abuse-safe network hash; raw addresses are not stored.
@@ -271,8 +277,8 @@ export function BulkContributionPanel() {
 function RoutingBadge({ job }: { job: ReplayJobDto }) {
   if (["failed", "unsupported", "quarantined", "expired"].includes(job.state)) return <Badge variant="danger">Needs attention</Badge>;
   if (job.routingStatus === "redirected") return <Badge variant="warning">Routed elsewhere</Badge>;
-  if (["matched", "organized"].includes(job.routingStatus)) return <Badge variant="success">Stored and organized</Badge>;
-  if (job.routingStatus === "unassigned") return <Badge variant="warning">Stored · ID unresolved</Badge>;
+  if (["matched", "organized"].includes(job.routingStatus)) return <Badge variant="success">Stored · context recorded</Badge>;
+  if (job.routingStatus === "unassigned") return <Badge variant="success">Stored · identity later</Badge>;
   return <Badge variant="muted">{job.stage?.replaceAll("_", " ") || job.state}</Badge>;
 }
 
@@ -290,8 +296,8 @@ function RoutingResult({ job }: { job: ReplayJobDto }) {
     : redirected
       ? "Stored safely and routed to the correct match"
       : unresolved
-        ? "Replay stored, but its Match ID is unresolved"
-        : "Replay verified for this match";
+        ? "Replay stored; identity extraction comes later"
+        : "Replay stored with this match context";
   return (
     <div role={failed ? "alert" : "status"} className={`mt-4 rounded-lg border p-4 text-sm ${tone}`}>
       <p className="flex items-center gap-2 font-semibold">

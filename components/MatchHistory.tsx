@@ -13,7 +13,7 @@ function signed(value: number) {
 }
 
 export default function MatchHistory({ result }: { result: AnalysisResult }) {
-  const query = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
+  const query = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}&puuid=${encodeURIComponent(result.puuid)}`;
   const rankByMatch = new Map(result.elo_series.map((point) => [point.match_id, point]));
 
   return (

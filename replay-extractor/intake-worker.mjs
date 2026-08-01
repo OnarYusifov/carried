@@ -1,10 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { once } from "node:events";
-import { join, resolve } from "node:path";
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
+import { writeFile } from "node:fs/promises";
 import {
   AbortMultipartUploadCommand,
   DeleteObjectCommand,
@@ -26,14 +21,11 @@ if (required("REPLAY_ACTIVE_MILESTONE") !== "1") {
 const redisUrl = required("REDIS_URL");
 const bucket = required("REPLAY_S3_BUCKET");
 const queueName = process.env.REPLAY_QUEUE_NAME || "carried-replay-processing";
-const parserBin = process.env.PARSER_BIN || "/opt/valorant-parser/CliReader";
 const parserCommit = process.env.REPLAY_PARSER_COMMIT || "7106d5acba980c5bdc94a193918f605e43b3c687";
-const dataDir = resolve(process.env.DATA_DIR || "/data");
-const parseTimeoutMs = positiveInteger(process.env.PARSE_TIMEOUT_MS, 900_000);
 const maxUploadBytes = positiveInteger(process.env.MAX_UPLOAD_BYTES, 1_610_612_736);
-const rawRetentionDays = positiveInteger(process.env.REPLAY_RAW_RETENTION_DAYS, 365);
-const concurrency = positiveInteger(process.env.REPLAY_WORKER_CONCURRENCY, 1);
-const healthFile = process.env.REPLAY_WORKER_HEALTH_FILE || "/tmp/carried-replay-worker-health";
+const rawRetentionDays = positiveInteger(process.env.REPLAY_RAW_RETENTION_DAYS, 3650);
+const concurrency = positiveInteger(process.env.REPLAY_WORKER_CONCURRENCY, 2);
+const healthFile = process.env.REPLAY_WORKER_HEALTH_FILE || "/tmp/replay-intake-worker-health";
 
 const pool = new pg.Pool({ ...(databaseUrl ? { connectionString: databaseUrl } : {}), max: concurrency + 2 });
 const redis = new Redis(redisUrl, { maxRetriesPerRequest: null, enableReadyCheck: true });
@@ -47,25 +39,25 @@ const s3 = new S3Client({
   },
 });
 
-const worker = new Worker(queueName, processReplayJob, {
+const worker = new Worker(queueName, retainReplaySource, {
   connection: redis,
   concurrency,
-  lockDuration: Math.max(60_000, parseTimeoutMs + 300_000),
+  lockDuration: 15 * 60_000,
   stalledInterval: 60_000,
   maxStalledCount: 1,
 });
 
-worker.on("completed", (job) => console.log(`Replay intake ${job.id} completed.`));
+worker.on("completed", (job) => console.log(`Replay intake ${job.id} retained.`));
 worker.on("failed", (job, error) => console.error(`Replay intake ${job?.id || "unknown"} failed:`, error));
 worker.on("error", (error) => console.error("Replay intake worker error:", error));
 await worker.waitUntilReady();
-console.log(`Carried milestone-1 intake worker listening on ${queueName}.`);
+console.log(`Milestone-1 raw replay intake listening on ${queueName}.`);
 await writeHealthFile();
 setInterval(() => void writeHealthFile(), 30_000);
 void cleanupExpiredReplayStorage();
 setInterval(() => void cleanupExpiredReplayStorage(), 60 * 60_000);
 
-async function processReplayJob(queueJob) {
+async function retainReplaySource(queueJob) {
   const { jobId, uploadId, objectKey } = queueJob.data || {};
   if (!isUuid(jobId) || !isUuid(uploadId) || typeof objectKey !== "string" || !objectKey.startsWith("raw/")) {
     throw new Error("Replay queue payload is invalid.");
@@ -76,71 +68,33 @@ async function processReplayJob(queueJob) {
     throw new IntakeError("queue_source_mismatch", "Queued source does not match its upload record.", "failed");
   }
 
-  const jobDirectory = join(dataDir, "jobs", jobId);
-  const inputPath = join(jobDirectory, "input.vrf");
-  const outputDirectory = join(jobDirectory, "output");
-  const logPath = join(jobDirectory, "parser.log");
-  await rm(jobDirectory, { recursive: true, force: true });
-  await mkdir(outputDirectory, { recursive: true });
-
   try {
-    await updateJob(jobId, "validating", 0.05, "validating_source");
-    const source = await downloadSource(objectKey, inputPath);
+    await updateJob(jobId, "validating", 0.1, "verifying_raw_source");
+    const source = await inspectStoredSource(objectKey);
     if (source.sizeBytes !== durable.sizeBytes) {
       throw new IntakeError("source_size_mismatch", "Stored replay size differs from the accepted upload.", "failed");
     }
 
-    const reused = await reusableRouting(jobId, source.sha256);
-    let route;
-    if (reused) {
-      route = routeFor(durable.expectedMatchId, reused.matchId);
-      route.replayBuild = reused.replayBuild;
-      route.gamePatch = reused.gamePatch;
-      route.reusedRouting = true;
-    } else {
-      await updateJob(jobId, "parsing", 0.35, "reading_match_identity");
-      const parsed = await runParser(inputPath, outputDirectory, logPath);
-      if (parsed.exitCode !== 0) {
-        const log = await readFile(logPath, "utf8").catch(() => "");
-        const unsupported = /unsupported|InvalidReplayInfo|PayloadTransform|replay version/i.test(log);
-        throw new IntakeError(
-          unsupported ? "unsupported_replay_version" : "parser_failed",
-          unsupported ? "Replay patch is awaiting parser compatibility." : `Parser exited with code ${parsed.exitCode}.`,
-          unsupported ? "quarantined" : "failed",
-        );
-      }
-      const manifest = await readManifest(outputDirectory);
-      const actualMatchId = await findMatchId(join(outputDirectory, "events.ndjson"));
-      route = routeFor(durable.expectedMatchId, actualMatchId);
-      route.replayBuild = textOrNull(manifest.replay_build);
-      route.gamePatch = patchFromBuild(manifest.replay_build);
-      route.parserVersion = textOrNull(manifest.parser_version);
-      route.parserExportSchema = Number.isFinite(manifest.export_schema_version)
-        ? manifest.export_schema_version
-        : null;
-      route.reusedRouting = false;
-    }
-
-    await persistIngestedSource({ jobId, uploadId, objectKey, source, route });
-    return { ingested: true, matchId: route.actualMatchId, routingStatus: route.status };
+    const reused = await reusableVerifiedRouting(jobId, source.sha256);
+    const route = reused
+      ? routeFromVerifiedDuplicate(durable.expectedMatchId, reused)
+      : routeWithoutExtraction(durable.expectedMatchId);
+    await persistRetainedSource({ jobId, uploadId, objectKey, source, route });
+    return { retained: true, matchId: route.actualMatchId, routingStatus: route.status };
   } catch (error) {
     const finalAttempt = queueJob.attemptsMade + 1 >= Number(queueJob.opts.attempts || 1);
     const intakeError = error instanceof IntakeError
       ? error
       : new IntakeError("intake_failed", errorMessage(error), finalAttempt ? "failed" : "queued");
-    const state = intakeError.terminalState === "quarantined"
-      ? "quarantined"
-      : finalAttempt ? intakeError.terminalState : "queued";
+    const state = finalAttempt ? intakeError.terminalState : "queued";
     await pool.query(
       `UPDATE replay_jobs SET state = $2, error_code = $3, error_detail = $4,
          stage = $5, attempt = attempt + 1,
-         finished_at = CASE WHEN $2 IN ('failed','unsupported','quarantined') THEN now() ELSE NULL END
+         finished_at = CASE WHEN $2 = 'failed' THEN now() ELSE NULL END
        WHERE id = $1`,
       [jobId, state, intakeError.code, intakeError.message, state === "queued" ? "retry_wait" : "stopped"],
     );
     throw error;
-  } finally {
-    await rm(jobDirectory, { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -161,30 +115,48 @@ async function loadDurableSource(jobId, uploadId) {
   };
 }
 
-async function reusableRouting(jobId, sha256) {
+async function reusableVerifiedRouting(jobId, sha256) {
   const result = await pool.query(
     `SELECT j.match_id, j.replay_build, j.game_patch
      FROM replay_uploads u JOIN replay_jobs j ON j.upload_id = u.id
      WHERE u.sha256 = $1 AND j.parser_commit = $2 AND j.state = 'ingested'
        AND j.id <> $3 AND j.match_id IS NOT NULL
+       AND j.routing_manifest->>'verification' IN ('parser', 'replay-verified', 'reused-verified-sha256')
      ORDER BY j.finished_at DESC LIMIT 1`,
     [sha256, parserCommit, jobId],
   );
-  return result.rows[0]
-    ? { matchId: result.rows[0].match_id, replayBuild: result.rows[0].replay_build, gamePatch: result.rows[0].game_patch }
-    : null;
+  return result.rows[0] || null;
 }
 
-function routeFor(expectedMatchId, actualMatchId) {
+function routeFromVerifiedDuplicate(expectedMatchId, reused) {
   const expected = isUuid(expectedMatchId) ? expectedMatchId.toLowerCase() : null;
-  const actual = isUuid(actualMatchId) ? actualMatchId.toLowerCase() : null;
-  const status = expected && actual
-    ? expected === actual ? "matched" : "redirected"
-    : actual ? "organized" : "unassigned";
-  return { status, expectedMatchId: expected, actualMatchId: actual };
+  const actual = reused.match_id.toLowerCase();
+  return {
+    status: expected ? expected === actual ? "matched" : "redirected" : "organized",
+    expectedMatchId: expected,
+    actualMatchId: actual,
+    replayBuild: reused.replay_build,
+    gamePatch: reused.game_patch,
+    verification: "reused-verified-sha256",
+    extraction: "deferred",
+  };
 }
 
-async function persistIngestedSource({ jobId, uploadId, objectKey, source, route }) {
+function routeWithoutExtraction(expectedMatchId) {
+  const expected = isUuid(expectedMatchId) ? expectedMatchId.toLowerCase() : null;
+  return {
+    status: expected ? "organized" : "unassigned",
+    expectedMatchId: expected,
+    actualMatchId: expected,
+    replayBuild: null,
+    gamePatch: null,
+    verification: "deferred",
+    association: expected ? "match-upload-context" : "raw-corpus",
+    extraction: "deferred",
+  };
+}
+
+async function persistRetainedSource({ jobId, uploadId, objectKey, source, route }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -202,7 +174,7 @@ async function persistIngestedSource({ jobId, uploadId, objectKey, source, route
       [uploadId, source.sha256, rawRetentionDays],
     );
     await client.query(
-      `UPDATE replay_jobs SET state = 'ingested', progress = 1, stage = 'source_routed',
+      `UPDATE replay_jobs SET state = 'ingested', progress = 1, stage = 'raw_retained',
          match_id = $2, routing_status = $3, routing_manifest = $4,
          replay_build = $5, game_patch = $6, finished_at = now(), lease_expires_at = NULL,
          error_code = NULL, error_detail = NULL
@@ -218,77 +190,25 @@ async function persistIngestedSource({ jobId, uploadId, objectKey, source, route
   }
 }
 
-async function readManifest(outputDirectory) {
-  return JSON.parse(await readFile(join(outputDirectory, "manifest.json"), "utf8"));
-}
-
-async function findMatchId(eventsPath) {
-  const input = createReadStream(eventsPath, { encoding: "utf8" });
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  try {
-    for await (const line of lines) {
-      if (!line.includes('"MatchID"') && !line.includes('"MatchId"') && !line.includes('"match_id"')) continue;
-      let event;
-      try { event = JSON.parse(line); } catch { continue; }
-      const value = event?.payload?.MatchID ?? event?.payload?.MatchId ?? event?.payload?.match_id ?? event?.match_id;
-      if (isUuid(value)) return value.toLowerCase();
-    }
-  } finally {
-    lines.close();
-    input.destroy();
-  }
-  return null;
-}
-
-async function downloadSource(objectKey, destination) {
+async function inspectStoredSource(objectKey) {
   const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
   if (!response.Body) throw new Error("Replay object has no body.");
-  const output = createWriteStream(destination, { flags: "wx", mode: 0o600 });
   const hash = createHash("sha256");
   let sizeBytes = 0;
-  try {
-    for await (const rawChunk of response.Body) {
-      const chunk = Buffer.from(rawChunk);
-      sizeBytes += chunk.length;
-      if (sizeBytes > maxUploadBytes) throw new IntakeError("replay_too_large", "Replay exceeds the worker limit.", "failed");
-      hash.update(chunk);
-      if (!output.write(chunk)) await once(output, "drain");
-    }
-    output.end();
-    await once(output, "finish");
-  } catch (error) {
-    output.destroy();
-    throw error;
+  for await (const rawChunk of response.Body) {
+    const chunk = Buffer.from(rawChunk);
+    sizeBytes += chunk.length;
+    if (sizeBytes > maxUploadBytes) throw new IntakeError("replay_too_large", "Replay exceeds the technical worker guard.", "failed");
+    hash.update(chunk);
   }
   if (!sizeBytes) throw new IntakeError("empty_replay", "Replay object is empty.", "failed");
   return { sha256: hash.digest("hex"), sizeBytes };
 }
 
-async function runParser(inputPath, outputDirectory, logPath) {
-  const log = createWriteStream(logPath, { flags: "w", mode: 0o600 });
-  const child = spawn(parserBin, ["export", inputPath, "--output", outputDirectory, "--profile", "viewer"], {
-    shell: false,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout.pipe(log, { end: false });
-  child.stderr.pipe(log, { end: false });
-  let timedOut = false;
-  const timeout = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, parseTimeoutMs);
-  const result = await new Promise((resolveResult, reject) => {
-    child.once("error", reject);
-    child.once("close", (exitCode, signal) => resolveResult({ exitCode, signal }));
-  });
-  clearTimeout(timeout);
-  log.end();
-  await once(log, "finish");
-  if (timedOut) throw new IntakeError("parser_timeout", "Replay identity parsing timed out.", "failed");
-  return result;
-}
-
 async function updateJob(jobId, state, progress, stage) {
   await pool.query(
     `UPDATE replay_jobs SET state = $2, progress = $3, stage = $4, worker_id = $5,
-       started_at = COALESCE(started_at, now()), lease_expires_at = now() + interval '30 minutes'
+       started_at = COALESCE(started_at, now()), lease_expires_at = now() + interval '15 minutes'
      WHERE id = $1`,
     [jobId, state, progress, stage, process.env.HOSTNAME || `worker-${process.pid}`],
   );
@@ -331,10 +251,6 @@ async function writeHealthFile() {
   });
 }
 
-function patchFromBuild(build) {
-  return String(build || "").match(/release[-_/](\d+\.\d+)/i)?.[1] || null;
-}
-function textOrNull(value) { return typeof value === "string" && value ? value : null; }
 function isUuid(value) { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
 function errorMessage(error) { return error instanceof Error ? error.message : String(error); }
 function positiveInteger(value, fallback) { const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback; }

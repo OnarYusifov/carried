@@ -1,0 +1,80 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+export default function AuthForm({ mode, destination = "/account" }: {
+  mode: "login" | "register";
+  destination?: string;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const fields = new FormData(event.currentTarget);
+    const body = Object.fromEntries(fields.entries());
+    try {
+      const response = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Account request failed.");
+      router.push(safeDestination(destination));
+      router.refresh();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Account request failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const registering = mode === "register";
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      {registering && (
+        <div className="space-y-2">
+          <Label htmlFor="handle">Public contributor handle</Label>
+          <Input id="handle" name="handle" autoComplete="username" minLength={3} maxLength={24} required placeholder="e.g. yunar" />
+          <p className="text-xs leading-5 text-white/40">Shown on the beta contributor leaderboard. Letters, numbers, dots, dashes, and underscores only.</p>
+        </div>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="email">Email</Label>
+        <Input id="email" name="email" type="email" autoComplete="email" maxLength={320} required placeholder="you@example.com" />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="password">Password</Label>
+        <Input id="password" name="password" type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 10 : 1} maxLength={128} required />
+        {registering && <p className="text-xs leading-5 text-white/40">Use at least 10 characters with a letter and a number.</p>}
+      </div>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <Button type="submit" size="lg" className="w-full" disabled={busy}>
+        {busy && <Loader2 className="size-4 animate-spin" />}
+        {registering ? "Create contributor account" : "Log in"}
+      </Button>
+      <p className="text-center text-sm text-white/45">
+        {registering ? "Already have an account?" : "New to the beta?"}{" "}
+        <Link className="font-semibold text-sky-300 hover:text-sky-200" href={`${registering ? "/login" : "/register"}?next=${encodeURIComponent(safeDestination(destination))}`}>
+          {registering ? "Log in" : "Register"}
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+function safeDestination(value: string): string {
+  return value.startsWith("/") && !value.startsWith("//") ? value : "/account";
+}

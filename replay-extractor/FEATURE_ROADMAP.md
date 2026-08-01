@@ -1,4 +1,4 @@
-# Carried Coachless for VALORANT — feature development
+# Coachless for VALORANT — feature development
 
 > **North star:** build a VALORANT-native, coachless replay analyst. Reconstruct every round from the replay, measure how each observable event changes the probability of winning the round and match, identify costly decisions, and link every coaching claim to the exact moment that supports it.
 >
@@ -57,10 +57,10 @@ Retaining the `.vrf` removes the old re-upload limitation and lets us recompute 
 
 ### 1.4 Identity and public naming
 
-Replay `MatchID` and player PUUID are authoritative replay identifiers. Human-readable Riot IDs come from Carried's match roster:
+Replay `MatchID` and player PUUID are authoritative replay identifiers. Human-readable Riot IDs come from the product's match roster:
 
 ```text
-replay MatchID -> Carried roster -> exact PUUID -> Name#Tag
+replay MatchID -> match roster -> exact PUUID -> Name#Tag
 ```
 
 Replay character paths contain developer codenames. They remain internal provenance only. Every API and user interface uses the maintained playable-agent catalog to render real names such as **Jett** and **Chamber**, never `Wushu`, `Deadeye`, or another codename.

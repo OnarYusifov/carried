@@ -14,6 +14,9 @@ const schema = z.object({
   batchId: z.string().uuid().optional(),
   expectedMatchId: z.string().uuid().optional(),
   contributionSource: z.enum(["exact-match", "bulk"]).default("bulk"),
+  playerPuuid: z.string().trim().min(20).max(128).optional(),
+  playerGameName: z.string().trim().min(1).max(64).optional(),
+  playerTagLine: z.string().trim().min(1).max(32).optional(),
 });
 
 export async function POST(request: Request) {
@@ -47,6 +50,11 @@ export async function POST(request: Request) {
       multipartUploadId: grant.uploadId,
       expectedMatchId: input.expectedMatchId,
       contributionSource: input.contributionSource,
+      playerClaim: input.playerPuuid ? {
+        puuid: input.playerPuuid,
+        gameName: input.playerGameName,
+        tagLine: input.playerTagLine,
+      } : undefined,
     });
     return Response.json({
       id: uploadId,

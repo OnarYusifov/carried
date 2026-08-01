@@ -29,7 +29,7 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
   const rankIcon = result.rank.card
     ? `/api/img?u=${encodeURIComponent(result.rank.card)}`
     : `/api/rank-icon?riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
-  const query = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}`;
+  const query = `riot=${encodeURIComponent(result.riot)}&region=${encodeURIComponent(result.region)}&puuid=${encodeURIComponent(result.puuid)}`;
 
   return (
     <section className="rounded-xl border border-white/20 bg-black/40 p-5 shadow-[0_0_0_1px_rgba(231,233,238,0.05)]">
