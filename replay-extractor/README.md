@@ -1,6 +1,6 @@
 # Carried replay intake worker
 
-This directory contains only the executable worker for development point 1: durable replay intake and routing. It is deployed through the root [`compose.dokploy.yml`](../compose.dokploy.yml); there is no local web server or local hosting workflow.
+This directory contains only the executable worker for development point 1: durable replay intake and routing. In Dokploy it is a separate **Application** named `carried-replay-worker`, built from this directory's existing [`Dockerfile`](Dockerfile). It has no public domain and is not nested into, or deployed as a replacement for, `carried-web`.
 
 The worker:
 
@@ -34,4 +34,4 @@ node --test test/agent-catalog.test.mjs
 - `REPLAY_ACTIVE_MILESTONE=1`
 - the same `REPLAY_PARSER_COMMIT`, queue name, upload limit, and retention values used by the web application
 
-The root Dokploy Compose file sets the non-secret defaults. Secrets belong in Dokploy and must never be committed as resource exports.
+Shared connection values come from the Carried project's Dokploy environment variables. Secrets belong in Dokploy and must never be committed as resource exports.

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { requireHenrikApiKey } from "@/lib/henrik-config";
 
 export const runtime = "nodejs";
 
@@ -6,10 +7,10 @@ export async function GET(req: NextRequest) {
   const riot = req.nextUrl.searchParams.get("riot") || "";
   const region = req.nextUrl.searchParams.get("region") || "eu";
   const [name, tag] = riot.split("#");
-  const key = process.env.HENRIK_API_KEY;
-  if (!name || !tag || !key) return new Response("not found", { status: 404 });
+  if (!name || !tag) return new Response("not found", { status: 404 });
 
   try {
+    const key = requireHenrikApiKey();
     const mmr = await fetch(`https://api.henrikdev.xyz/valorant/v2/mmr/${encodeURIComponent(region)}/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`, {
       headers: { Authorization: key },
       next: { revalidate: 300 },

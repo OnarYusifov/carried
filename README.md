@@ -1,13 +1,13 @@
 # Carried
 
-Carried is a VALORANT match-analysis application. The `beta` branch is canonical: Riot IDs resolve to permanent PUUID profiles, server-owned analysis jobs survive closed tabs and restarts, and Redis preserves match history and RR records. Henrik-backed facts remain the trusted product source. Replay development follows the six sequential milestones in [`replay-extractor/FEATURE_ROADMAP.md`](replay-extractor/FEATURE_ROADMAP.md); only milestone 1 is active.
+Carried is a VALORANT match-analysis application. The `beta` branch is canonical: Riot IDs resolve to permanent PUUID profiles, server-owned analysis jobs survive closed tabs and restarts, PostgreSQL durably preserves match history and RR records, and Redis accelerates hot reads and queues. Henrik-backed facts remain the trusted product source. Replay development follows the six sequential milestones in [`replay-extractor/FEATURE_ROADMAP.md`](replay-extractor/FEATURE_ROADMAP.md); only milestone 1 is active.
 
 ## Canonical beta flow
 
 1. `/` resolves `Name#Tag` and region through `/api/resolve`.
 2. The player lands on `/profile/[puuid]`, which reads the permanent profile snapshot and player registry.
 3. `/api/analyze` creates or reuses a durable, per-PUUID analysis job; `/api/analyze/[id]` is polled while the serialized Henrik worker runs.
-4. Current-Act matches are normalized and scored with ACS, K/D, damage delta per round, and KAST. Raw match JSON is cached separately from the permanent match-to-RR ledger.
+4. Current-Act matches are normalized and scored with ACS, K/D, damage delta per round, and KAST. Raw Henrik payloads, player records, profile snapshots, and the permanent match-to-RR ledger are written to PostgreSQL; Redis remains a hot copy.
 5. Selecting a career-history match opens `/match/[id]`, a stats-first report. Replay upload is a secondary source action inside that report.
 6. `/contribute` accepts public replay contributions. The worker verifies, retains, and routes each file by its actual Match ID without publishing replay-derived gameplay facts in milestone 1.
 
@@ -21,9 +21,10 @@ Milestone 1 creates space for later replay facts without claiming to have extrac
 - a Redis/BullMQ worker queue with database-backed recovery;
 - authoritative source size and SHA-256 validation;
 - a terminal `ingested` state that means “retained, transport-validated, and routed by replay Match ID,” not “gameplay facts approved”;
-- stale multipart cleanup and one-year raw-object expiry;
+- stale multipart cleanup and the currently approved ten-year raw-object retention window;
 - explicit failed, unsupported, and quarantine states for future processing;
-- a Dokploy Compose topology for the web process, migration job, PostgreSQL, Redis, and one resource-bounded replay worker.
+- Better Auth sessions and credential accounts backed by PostgreSQL;
+- separate Dokploy services: the existing web application, managed PostgreSQL and Redis, template-based S3-compatible storage, and one resource-bounded replay worker.
 
 Parser-derived gameplay facts, metric organization, calculation validation, aggregate statistics, WPA, and coaching are not released in this milestone. The worker may read the replay header needed to determine the authoritative Match ID, then it stops. Later database tables and code may exist as inactive scaffolding, but the deployed worker is locked by `REPLAY_ACTIVE_MILESTONE=1`.
 
@@ -34,7 +35,6 @@ Local work is limited to editing, static checks, unit tests, and image builds. D
 ```bash
 npm run test:replay
 npx tsc --noEmit
-docker compose -f compose.dokploy.yml config --quiet
 npm run build
 ```
 
@@ -42,25 +42,57 @@ These checks do not start containers. Database migrations and end-to-end S3/queu
 
 ## Dokploy deployment
 
-[`compose.dokploy.yml`](compose.dokploy.yml) is the deployment source. Dokploy must provide these secrets/environment values:
+Keep the existing Dokploy **Application** named `carried-web`. It is the only website service and remains the owner of `carried.trayb.az`; do not create a Compose copy of the web application. Standard infrastructure uses Dokploy's maintained Database services or template catalog, while only Carried-specific executables use this repository's Dockerfiles.
+
+The production services are:
+
+| Dokploy service | Kind | Public domain | Responsibility |
+| --- | --- | --- | --- |
+| `carried-web` | Existing Application | `carried.trayb.az` → port 3000 | Next.js, Better Auth, Henrik reads, upload orchestration |
+| `carried-cache` | Existing Redis Database | None | Hot cache and BullMQ; reuse it rather than creating another Redis |
+| `carried-postgres` | Native PostgreSQL Database service | None | Durable career, auth, replay, and provenance data |
+| `carried-replay-storage` | Official Dokploy MinIO template | `replays.carried.trayb.az` → S3 API port 9000 | Private replay objects and signed multipart upload transport |
+| `carried-replay-worker` | Application built from `replay-extractor/Dockerfile` | None | Dedicated replay parser/worker boundary; it remains intake-only until parser milestone approval |
+
+All five belong to the existing Carried project and `production` environment. Put shared connection values at project/environment scope and reference them from the exact services that consume them. The web and worker exchange durable state through PostgreSQL, Redis, and the private S3 bucket; they do not need a shared writable application filesystem. The MinIO template owns its persistent named volume. If a future parser needs scratch space, mount a worker-only temporary volume rather than coupling web deployments to parser files.
+
+Dokploy must provide these secrets/environment values to `carried-web`:
 
 - `APP_ORIGIN`
-- `POSTGRES_PASSWORD`
-- `REDIS_PASSWORD`
+- `BETTER_AUTH_SECRET` (at least 32 random characters)
+- `DATABASE_URL` (reference the managed `carried-postgres` internal URL)
+- `REDIS_URL` (reference the existing managed `carried-cache` internal URL)
 - `ADMIN_INVITE_TOKEN`
+- `CONTRIBUTOR_HASH_SECRET` and `AUTH_RATE_LIMIT_SECRET`
 - `RESEND_API_KEY` and `RESEND_FROM`
-- `REPLAY_S3_BUCKET`, region/endpoint/path-style settings, and private access credentials
-- `HENRIK_API_KEY`
+- `REPLAY_S3_ACCESS_KEY_ID`, `REPLAY_S3_SECRET_ACCESS_KEY`, and `REPLAY_S3_BUCKET`
+- `REPLAY_S3_PUBLIC_ENDPOINT` (for production, `https://replays.carried.trayb.az`)
+- `HENRIK_API_KEY` (keep the value already present on `carried-web`)
+- `CAREER_REDIS_URL` while the legacy Redis cache is being imported
 
-Passwords are passed through PostgreSQL `PG*` variables rather than interpolated into a URL, so generated secrets may safely contain URL-reserved characters.
+The worker receives the same `DATABASE_URL`, `REDIS_URL`, queue name, S3 credentials/endpoints, upload limit, retention, and `REPLAY_ACTIVE_MILESTONE=1`; it does not receive the Henrik key, auth secret, email credentials, or a public domain.
 
-The S3 bucket must be private, permit multipart CORS uploads from `APP_ORIGIN`, and deny public reads. The worker enforces raw expiry from the database. A provider lifecycle rule that aborts incomplete multipart uploads after one day and deletes the `raw/` prefix after 365 days should also be configured as defense in depth.
+The S3 bucket stays private, permits multipart CORS uploads from `APP_ORIGIN`, and denies public reads. The public storage hostname exposes only MinIO's S3 API so browsers can use short-lived signed upload URLs; the MinIO console remains disabled. The worker enforces raw expiry from the database. A provider lifecycle rule that aborts incomplete multipart uploads after one day and applies the reviewed `raw/` retention policy should also be configured as defense in depth.
 
-Dokploy routing should expose only the `web` service on port 3000. PostgreSQL, Redis, and the replay worker stay on the internal Compose network. Deployment and routing changes are made through Dokploy—not by starting a local server.
+In the original `carried-web` Domains tab, restore `carried.trayb.az`, path `/`, container port `3000`, HTTPS on, and Let's Encrypt. Do not attach that hostname to another Application or Compose stack. Import MinIO from Dokploy's template catalog instead of writing a storage Compose file from scratch. Add `replays.carried.trayb.az` only to that template's `minio` service on API port `9000`; never expose its console. Create the DNS record before requesting its certificate.
+
+The older standalone replay-extractor quick tunnel is an experimental prototype, not a production service boundary. Preserve its data volume until it has been audited, but do not expose or reuse the unauthenticated tunnel API; deploy the repository's worker as an internal Dokploy Application instead.
+
+`REPLAY_S3_ENDPOINT=http://carried-replay-storage:9000` is intentionally private and used by containers. `REPLAY_S3_PUBLIC_ENDPOINT=https://replays.carried.trayb.az` is intentionally public and is the hostname embedded in signed browser upload URLs. Never return a private service hostname to a browser.
+
+## Authentication
+
+Better Auth owns credential hashing, session creation and rotation, cookie security, origin checks, shared PostgreSQL rate limiting, and invitation magic-link verification. The root layout reads the session on the server and seeds the client auth state, so navigation never renders a speculative logged-out header before discovering the session. Migration `005_better_auth.sql` preserves existing password accounts through a legacy hash verifier. Existing hand-rolled sessions cannot be converted from their one-way token hashes, so every already-signed-in user logs in once after the migration.
+
+## Henrik and legacy Redis migration
+
+Henrik remains the baseline source for every match and every statistic that can be deterministically derived from its payload. Replay-derived event detail enriches that baseline later; missing replay coverage never removes or replaces Henrik facts.
+
+Migration `004_career_henrik_data.sql` creates durable career tables. Runtime reads prefer PostgreSQL, fall back to the legacy Redis cache when necessary, backfill a Redis hit into PostgreSQL, and dual-write new Henrik results to PostgreSQL plus Redis. The one-shot Carried-specific backfill image imports legacy keys `m:*`, `mmr:*`, `players`, and `profile:*` from `CAREER_REDIS_URL`. It is idempotent, records its run and counts, and never deletes or mutates the source Redis data. Keep a backup and the existing `carried-cache` service until the completed import counts have been reviewed.
 
 ## Migration and release gate
 
-The one-shot `migrate` service applies ordered SQL from [`db/migrations`](db/migrations). The `web` and `replay-worker` services wait for it to succeed.
+The existing web image applies ordered SQL from [`db/migrations`](db/migrations) before Next.js starts. A PostgreSQL advisory lock serializes concurrent releases. Run the Redis backfill separately after migrations so a large legacy cache does not create web deployment downtime.
 
 Do not change `REPLAY_ACTIVE_MILESTONE` or enable parser-derived output until milestone 1 has been reviewed and the user explicitly approves milestone 2.
 

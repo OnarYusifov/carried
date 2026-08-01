@@ -27,7 +27,10 @@ type ApiFailure = { error?: string; code?: string };
 async function apiJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
   const response = await fetch(input, init);
   const body = await response.json().catch(() => ({})) as T & ApiFailure;
-  if (!response.ok) throw new Error(body.error || "The replay service could not complete this request.");
+  if (!response.ok) {
+    const route = typeof input === "string" ? input.split("?")[0] : "replay API";
+    throw new Error(body.error || `The replay service returned HTTP ${response.status} at ${route}.`);
+  }
   return body;
 }
 
@@ -59,10 +62,15 @@ async function uploadFile(input: {
   for (let index = 0; index < grant.parts.length; index++) {
     const part = grant.parts[index];
     const start = index * grant.partSizeBytes;
-    const response = await fetch(part.url, {
-      method: "PUT",
-      body: input.file.slice(start, Math.min(start + grant.partSizeBytes, input.file.size)),
-    });
+    let response: Response;
+    try {
+      response = await fetch(part.url, {
+        method: "PUT",
+        body: input.file.slice(start, Math.min(start + grant.partSizeBytes, input.file.size)),
+      });
+    } catch {
+      throw new Error("Could not reach the replay storage upload domain.");
+    }
     if (!response.ok) throw new Error(`Upload stopped at part ${part.partNumber}.`);
     const eTag = response.headers.get("etag");
     if (!eTag) throw new Error("Object storage must expose the ETag response header to carried.trayb.az.");

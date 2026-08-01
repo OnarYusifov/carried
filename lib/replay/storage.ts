@@ -10,23 +10,38 @@ import {
   type CompletedPart,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { assertReplayStorageConfigured, replayPlatformConfig } from "./config";
+import {
+  assertReplayBrowserUploadConfigured,
+  assertReplayStorageConfigured,
+  replayPlatformConfig,
+} from "./config";
 
 declare global {
   var carriedReplayS3: S3Client | undefined;
+  var carriedReplayBrowserS3: S3Client | undefined;
 }
 
-function storageClient(): S3Client {
-  assertReplayStorageConfigured();
-  return (globalThis.carriedReplayS3 ||= new S3Client({
+function createStorageClient(endpoint: string | undefined): S3Client {
+  return new S3Client({
     region: replayPlatformConfig.s3Region,
-    endpoint: replayPlatformConfig.s3Endpoint,
+    endpoint,
     forcePathStyle: replayPlatformConfig.s3ForcePathStyle,
     credentials: {
       accessKeyId: process.env.REPLAY_S3_ACCESS_KEY_ID!,
       secretAccessKey: process.env.REPLAY_S3_SECRET_ACCESS_KEY!,
     },
-  }));
+  });
+}
+
+function storageClient(): S3Client {
+  assertReplayStorageConfigured();
+  return (globalThis.carriedReplayS3 ||= createStorageClient(replayPlatformConfig.s3Endpoint));
+}
+
+function browserUploadClient(): S3Client {
+  assertReplayBrowserUploadConfigured();
+  if (!replayPlatformConfig.s3PublicEndpoint) return storageClient();
+  return (globalThis.carriedReplayBrowserS3 ||= createStorageClient(replayPlatformConfig.s3PublicEndpoint));
 }
 
 export interface MultipartUploadGrant {
@@ -55,9 +70,10 @@ export async function createReplayMultipartUpload(
 
   const partCount = Math.ceil(sizeBytes / replayPlatformConfig.multipartPartBytes);
   try {
+    const signingClient = browserUploadClient();
     const parts = await Promise.all(Array.from({ length: partCount }, async (_, index) => {
       const partNumber = index + 1;
-      const url = await getSignedUrl(client, new UploadPartCommand({
+      const url = await getSignedUrl(signingClient, new UploadPartCommand({
         Bucket: replayPlatformConfig.bucket,
         Key: objectKey,
         UploadId: created.UploadId,

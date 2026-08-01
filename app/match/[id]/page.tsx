@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
+import { useAuthState } from "@/components/AuthStateProvider";
 import { MatchReplayDialog } from "@/components/ReplayContribution";
 import ScanLoader from "@/components/ScanLoader";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ export default function MatchPage() {
 }
 
 function MatchInner() {
+  const { user } = useAuthState();
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const router = useRouter();
@@ -46,7 +48,6 @@ function MatchInner() {
   const puuid = search.get("puuid") || "";
   const [data, setData] = useState<MatchDetail | null>(null);
   const [coverage, setCoverage] = useState<Coverage>({ available: false, uploads: 0, routed: 0, processing: 0 });
-  const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(0);
   const [domain, setDomain] = useState<Domain>("Overview");
@@ -60,8 +61,7 @@ function MatchInner() {
     Promise.all([
       fetch(`/api/match?${query.toString()}`).then((response) => response.json()),
       fetch(`/api/replay-coverage/${id}`).then((response) => response.ok ? response.json() : null).catch(() => null),
-      fetch("/api/auth/session", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).catch(() => null),
-    ]).then(([match, replayCoverage, session]) => {
+    ]).then(([match, replayCoverage]) => {
       if (match.error) setError(match.error);
       else {
         setData(match);
@@ -69,7 +69,6 @@ function MatchInner() {
         setSelected(meIndex >= 0 ? meIndex : 0);
       }
       if (replayCoverage) setCoverage(replayCoverage);
-      setAuthenticated(Boolean(session?.authenticated));
     }).catch(() => setError("Failed to load match."));
   }, [params.id, riot, region, puuid]);
 
@@ -82,6 +81,7 @@ function MatchInner() {
   if (!data) return <MatchShell><LoadingState /></MatchShell>;
 
   const selectedPlayer = data.players[selected] || data.me || data.players[0];
+  const authenticated = Boolean(user);
   const playerClaim = puuid && riot ? { puuid, riot } : undefined;
   const returnQuery = new URLSearchParams({ riot, ...(region ? { region } : {}), ...(puuid ? { puuid } : {}) });
   const returnPath = `/match/${data.id}?${returnQuery.toString()}`;

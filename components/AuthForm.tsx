@@ -5,15 +5,18 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useAuthState } from "@/components/AuthStateProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { authClient } from "@/lib/auth/client";
 
 export default function AuthForm({ mode, destination = "/account" }: {
   mode: "login" | "register";
   destination?: string;
 }) {
   const router = useRouter();
+  const { setUser } = useAuthState();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -23,15 +26,19 @@ export default function AuthForm({ mode, destination = "/account" }: {
     setBusy(true);
     setError("");
     const fields = new FormData(event.currentTarget);
-    const body = Object.fromEntries(fields.entries());
+    const email = String(fields.get("email") || "");
+    const password = String(fields.get("password") || "");
     try {
-      const response = await fetch(`/api/auth/${mode}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Account request failed.");
+      const result = registering
+        ? await authClient.signUp.email({
+          name: String(fields.get("handle") || ""),
+          email,
+          password,
+        })
+        : await authClient.signIn.email({ email, password });
+      if (result.error) throw new Error(result.error.message || "Account request failed.");
+      if (!result.data?.user) throw new Error("The account session could not be started. Please try again.");
+      setUser({ id: result.data.user.id, handle: result.data.user.name });
       router.push(safeDestination(destination));
       router.refresh();
     } catch (submitError) {
@@ -43,11 +50,11 @@ export default function AuthForm({ mode, destination = "/account" }: {
 
   const registering = mode === "register";
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form onSubmit={submit} className="space-y-5" aria-busy={busy}>
       {registering && (
         <div className="space-y-2">
           <Label htmlFor="handle">Public contributor handle</Label>
-          <Input id="handle" name="handle" autoComplete="username" minLength={3} maxLength={24} required placeholder="e.g. yunar" />
+          <Input id="handle" name="handle" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9._-]+" required placeholder="e.g. yunar" />
           <p className="text-xs leading-5 text-white/40">Shown on the beta contributor leaderboard. Letters, numbers, dots, dashes, and underscores only.</p>
         </div>
       )}

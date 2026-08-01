@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { createInvitation, currentUser } from "@/lib/replay/auth";
-import { ApiError, apiErrorResponse, assertSameOrigin, jsonBody } from "@/lib/replay/http";
+import { createInvitation, requireUser } from "@/lib/replay/auth";
+import { apiErrorResponse, assertSameOrigin, jsonBody } from "@/lib/replay/http";
 
 export const runtime = "nodejs";
 
@@ -13,10 +13,7 @@ const schema = z.object({
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const user = await currentUser();
-    if (user?.role !== "admin" && !validBootstrapToken(request.headers.get("x-carried-admin-token"))) {
-      throw new ApiError(403, "Administrator permission is required.", "permission_denied");
-    }
+    if (!validBootstrapToken(request.headers.get("x-carried-admin-token"))) await requireUser("admin");
     const input = schema.parse(await jsonBody(request));
     await createInvitation(input.email, input.role);
     return Response.json({ ok: true }, { status: 201 });

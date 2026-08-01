@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import { Geist } from "next/font/google";
 import AgentationToolbar from "@/components/AgentationToolbar";
+import AuthStateProvider from "@/components/AuthStateProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { currentUser } from "@/lib/replay/auth";
 import "./globals.css";
 
 const geist = Geist({
@@ -16,9 +18,11 @@ export const metadata: Metadata = {
     "Search public VALORANT match history, inspect match-level performance, and contribute replay files for future detailed analysis.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const user = await currentUser();
+  const initialUser = user ? { id: user.id, handle: user.handle } : null;
   return (
     <html lang="en" className={`${geist.variable} h-full`} suppressHydrationWarning>
       <body
@@ -38,8 +42,10 @@ export default function RootLayout({
         <a href="#main-content" className="fixed left-3 top-3 z-[100001] -translate-y-20 bg-primary px-4 py-3 font-semibold text-primary-foreground transition-transform duration-150 focus:translate-y-0">
           Skip to content
         </a>
-        <TooltipProvider delay={350}>{children}</TooltipProvider>
-        <AgentationToolbar />
+        <AuthStateProvider initialUser={initialUser}>
+          <TooltipProvider delay={350}>{children}</TooltipProvider>
+          <AgentationToolbar />
+        </AuthStateProvider>
         {process.env.NODE_ENV === "development" && (
           <Script src="https://mcp.figma.com/mcp/html-to-design/capture.js" strategy="afterInteractive" />
         )}

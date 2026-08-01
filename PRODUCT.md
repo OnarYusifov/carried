@@ -30,8 +30,13 @@ Reviewers inspect blocking cases, metric evidence, and domain coverage before ap
 
 The application is deployed through Dokploy. Local development is for editing and verification only; production-like services are not hosted locally.
 
+Commodity infrastructure and product plumbing use mature maintained components before custom code is considered: Dokploy database/templates for standard services, Better Auth for authentication, BullMQ for durable queueing, S3-compatible object storage for replay transfer, and Recharts for the planned radar view. Custom implementations are reserved for Carried-specific Henrik normalization, replay parsing, evidence contracts, and metrics, or for a documented requirement that available production-proven components cannot meet.
+
+PostgreSQL is the durable system of record for Henrik match payloads, the player registry, RR history, computed profile snapshots, accounts, and replay provenance. Redis is a hot cache and queue, not the only copy of product data. Existing Redis career keys are imported non-destructively, and the old cache remains available until import counts are reviewed.
+
 ## Capabilities and Constraints
 
+- The incumbent match overview is protected product behavior: it first shows the selected player's four core game statistics—ACS, K/D, damage delta per round, and KAST—and the existing carried / got carried / costed / neutral verdict. The profile layout and its carried / neutral / costed summary counts also remain unchanged. Infrastructure, authentication, replay intake, detailed metric domains, and the planned radar view must not redesign, replace, hide, or reorder that experience without explicit approval.
 - PC Competitive and Premier replays are in scope, globally, with an English interface.
 - Exact-match contribution, manual file selection, and browser folder import are supported. A desktop filesystem watcher is not planned for the first release.
 - Every metric has an immutable definition version, eligibility rule, exclusions, dependencies, coverage, status, and evidence references.
@@ -45,6 +50,20 @@ The application is deployed through Dokploy. Local development is for editing an
 - The point-1 Dokploy worker handles two concurrent streaming checksum jobs and cannot invoke the parser. Capacity must be measured before increasing concurrency or making throughput claims.
 - Henrik-derived fields remain the trusted source on disagreement until a developer reviews and releases the corresponding replay domain.
 - Agent names shown to users must be Riot's real public agent names such as Jett and Chamber, never internal codenames.
+
+## Planned match spider graphs — specification only, not implemented
+
+Every match will eventually include spider/radar views that summarize the selected player's complete eligible metric set for that game. This is recorded as a plan only: no graph, score, normalization, or new metric is implemented in the current milestone.
+
+The eventual UI will use the already-installed Recharts radar components and the existing design system rather than a hand-built chart renderer. This is still specification only; no chart component is mounted or calculated now.
+
+The overview radar will use stable, readable dimensions: **Firepower**, Aim, Movement, Openings & Duels, Trading & Teamplay, Utility, Economy, Objective Play, Survival & Clutch, and Positioning & Map Control. Each dimension will open a second radar or metric ledger containing every eligible underlying value available for that match; the overview must not hide the inputs behind a single unexplained score.
+
+- Henrik is the always-available baseline. The implementation first inventories every raw Henrik field and adds every deterministic match-level derivation that survives definition review, including combat output, ACS, K/D/A, per-round rates, damage and damage delta, KAST inputs, multikills, opening events, plants/defuses, economy/loadout facts, ability casts, round participation, score, side, map, agent, and rank context wherever the payload actually contains the required evidence.
+- Replays add detail that Henrik cannot prove, such as shot accuracy and error, time-to-damage, crosshair placement, movement and pathing, trade opportunities, spacing, utility timing and affected targets, exact economy timing, positioning/map control, clutch decisions, and event-level evidence.
+- Missing, ineligible, or unsupported values are shown as unavailable and are excluded from normalization; they are never converted to zero. Every axis exposes source (`Henrik`, `replay`, or both), coverage, eligibility, definition version, patch support, and evidence links.
+- Scores are normalized only against an approved comparison cohort appropriate to patch, rank, map, side, agent/role, and sample size. Raw values remain visible. A change to an axis definition creates a new immutable version rather than rewriting historical meaning.
+- The graph ships only after the underlying metric registry, PostgreSQL history, Redis import, replay coverage, and validation samples are complete. Until then Henrik match facts remain the product and replay-only axes stay gated.
 
 ## Brand Commitments
 
@@ -66,6 +85,7 @@ The existing dark application and current match-history experience remain the in
 3. Release domains independently; partial truth is useful when its boundaries are explicit.
 4. Preserve privacy and identity separation while building a pooled validation corpus.
 5. Prefer visible uncertainty and review queues over silent fallbacks or plausible-looking estimates.
+6. Adopt proven maintained components for standard concerns; write custom code only where Carried's domain requirements are genuinely specific.
 
 ## Accessibility & Inclusion
 

@@ -29,4 +29,7 @@ COPY --from=builder /app/package.json ./package.json
 # writable cache dir for shared match JSON
 RUN mkdir -p /app/.cache/matches
 EXPOSE 3000
-CMD ["node", "server.js"]
+# The existing carried-web application owns releases. Apply ordered migrations
+# under a PostgreSQL advisory lock before replacing the web process, then hand
+# PID 1 to Next so Dokploy stop/restart signals are preserved.
+CMD ["sh", "-c", "node scripts/db-migrate.mjs && exec node server.js"]

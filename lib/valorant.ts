@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile, type PlayerRegistryMeta } from "./cache";
 import { publicAgentName } from "./agents";
+import { requireHenrikApiKey } from "./henrik-config";
 import { dominantPalette } from "./palette";
 import type {
   AnalysisResult,
@@ -21,7 +22,6 @@ import type {
 const execFileP = promisify(execFile);
 
 const HENRIK_BASE = "https://api.henrikdev.xyz/valorant";
-const KEY = process.env.HENRIK_API_KEY || "";
 // Henrik quotas are weighted: a single API response can also consume several
 // background Riot requests. We therefore leave room between calls and obey the
 // live quota window returned by the API rather than treating every HTTP call as
@@ -124,6 +124,7 @@ function isRateLimited(error: unknown): error is HenrikRateLimitedError {
 }
 
 async function henrikGet<T = any>(p: string): Promise<T> {
+  const key = requireHenrikApiKey();
   return serialize(async () => {
     const wait = Math.max(MIN_INTERVAL - (Date.now() - lastCall), quotaBlockedUntil - Date.now());
     if (wait > 0) await sleep(wait);
@@ -131,7 +132,7 @@ async function henrikGet<T = any>(p: string): Promise<T> {
       lastCall = Date.now();
       let resp: Response;
       try {
-        resp = await fetch(`${HENRIK_BASE}${p}`, { headers: { Authorization: KEY } });
+        resp = await fetch(`${HENRIK_BASE}${p}`, { headers: { Authorization: key } });
       } catch {
         await sleep(2000 * attempt);
         continue;
@@ -681,7 +682,6 @@ export async function resolveProfileIdentity(riot: string, requestedRegion?: str
   if (known?.profile && known.updatedAt && Date.now() - known.updatedAt < ACCOUNT_PROFILE_TTL_MS) {
     return { ...known, cached: true };
   }
-  if (!KEY) throw new Error("HENRIK_API_KEY not configured on the server.");
   const account = await henrikGet<HenrikAccount>(`/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`);
   const region = requestedRegion || account.region;
   const card = account.card?.small ? {
@@ -704,7 +704,7 @@ export async function analyzeProfile(
   region?: string,
   onProgress?: Progress,
 ): Promise<AnalysisResult> {
-  if (!KEY) throw new Error("HENRIK_API_KEY not configured on the server.");
+  requireHenrikApiKey();
   const [name, tag] = riot.split("#");
   if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
   const step = (d: number, t: number, m: string) => onProgress?.(d, t, m);
