@@ -103,7 +103,7 @@ function MatchInner() {
       </nav>
 
       <div className="mt-3 grid items-start gap-3 xl:grid-cols-[minmax(31rem,.94fr)_minmax(39rem,1.06fr)]">
-        <PlayerLedger player={selectedPlayer} activeDomain={domain} authenticated={authenticated} coverage={coverage} matchId={data.id} returnPath={returnPath} playerClaim={playerClaim} />
+        <PlayerLedger player={selectedPlayer} verdict={data.bucket} activeDomain={domain} authenticated={authenticated} coverage={coverage} matchId={data.id} returnPath={returnPath} playerClaim={playerClaim} />
         <div className="space-y-3">
           <Scoreboard data={data} selected={selected} onSelect={setSelected} />
           <DataCoverage coverage={coverage} authenticated={authenticated} matchId={data.id} returnPath={returnPath} playerClaim={playerClaim} />
@@ -156,8 +156,9 @@ function MatchHeader({ data, coverage, playerClaim }: { data: MatchDetail; cover
   );
 }
 
-function PlayerLedger({ player, activeDomain, authenticated, coverage, matchId, returnPath, playerClaim }: {
+function PlayerLedger({ player, verdict, activeDomain, authenticated, coverage, matchId, returnPath, playerClaim }: {
   player: MatchPlayer;
+  verdict: MatchDetail["bucket"];
   activeDomain: Domain;
   authenticated: boolean;
   coverage: Coverage;
@@ -166,6 +167,7 @@ function PlayerLedger({ player, activeDomain, authenticated, coverage, matchId, 
   playerClaim?: { puuid: string; riot: string };
 }) {
   if (!player) return null;
+  const verdictMeta = BUCKET_BY_KEY[verdict];
   const rows: Array<{ domain: Domain; icon: React.ReactNode; summary: string; detail: string; public: boolean }> = [
     { domain: "Combat", icon: <Activity />, summary: `${player.kills} / ${player.deaths} / ${player.assists} · ${player.damage_delta > 0 ? "+" : ""}${player.damage_delta} DD/R`, detail: "Kills, deaths, assists, damage delta, ACS, and KAST", public: true },
     { domain: "Aim", icon: <Crosshair />, summary: "Awaiting replay facts", detail: `API summary: ${player.hs}% HS · replay will add accuracy, tracking, and shot error`, public: false },
@@ -181,21 +183,22 @@ function PlayerLedger({ player, activeDomain, authenticated, coverage, matchId, 
         <div className="flex items-center gap-3">
           <AgentMark agent={player.agent} icon={player.agent_icon} featured />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-lg font-black">{player.name || "Hidden"}<span className="font-normal text-white/35">#{player.tag || "?"}</span></h2>{player.is_me && <Badge variant="success"><CheckCircle2 className="mr-1 size-3" /> Selected player</Badge>}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-lg font-black">{player.name || "Hidden"}<span className="font-normal text-white/35">#{player.tag || "?"}</span></h2>
+              {player.is_me && <span className="inline-flex min-h-7 items-center rounded-md border px-2.5 text-xs font-black uppercase tracking-wider" style={{ color: verdictMeta.hex, borderColor: `${verdictMeta.hex}55`, backgroundColor: `${verdictMeta.hex}14` }}>{verdictMeta.label}</span>}
+            </div>
             <p className="mt-1 text-xs text-white/45">{player.agent}{player.rank ? ` · ${player.rank}` : ""}</p>
-            <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-3 sm:grid-cols-6">
-              <MiniStat label="K / D / A" value={`${player.kills} / ${player.deaths} / ${player.assists}`} />
-              <MiniStat label="K/D" value={player.kd.toFixed(2)} />
+            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-4">
               <MiniStat label="ACS" value={String(player.acs)} />
+              <MiniStat label="K/D" value={player.kd.toFixed(2)} />
               <MiniStat label="DD/R" value={`${player.damage_delta > 0 ? "+" : ""}${player.damage_delta}`} />
               <MiniStat label="KAST" value={`${player.kast}%`} />
-              <MiniStat label="HS%" value={`${player.hs}%`} />
             </div>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-xs">
-          <span className="flex items-center gap-1.5 text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-300" /> Combat data available</span>
-          <span className="text-white/35">Source: Riot Match API</span>
+          <span className="flex items-center gap-1.5 text-emerald-300"><span className="size-1.5 rounded-full bg-emerald-300" /> {player.is_me ? `${verdictMeta.label}: four-stat teammate comparison` : "Combat data available"}</span>
+          <span className="text-white/35">K/D/A {player.kills}/{player.deaths}/{player.assists} · HS {player.hs}% · Source: Riot Match API</span>
         </div>
       </div>
 

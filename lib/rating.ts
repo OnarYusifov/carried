@@ -26,7 +26,7 @@ function clamp(value: number, min = 0, max = 100) {
  * Convert each raw match stat to an intuitive 0-100 performance component.
  * A score of 50 represents a healthy competitive baseline, while 100 is an
  * exceptional match. Team-relative comparisons remain responsible for the
- * Carried/Covered/Stranded/Costed labels; the tier should describe the actual
+ * Carried/Got carried/Dragged/Costed labels; the tier should describe the actual
  * stat line instead of punishing a player for having strong teammates.
  */
 function componentScores(performance: PerformanceDebug) {

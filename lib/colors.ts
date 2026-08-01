@@ -11,9 +11,9 @@ export interface BucketMeta {
 // Neutral matches are stored, but excluded from carried/got-carried/dragged/costed totals.
 export const BUCKETS: BucketMeta[] = [
   { key: "costed", label: "Costed", blurb: "Your performance contributed to this loss", hex: "#FF637D", glow: "rgba(255,99,125,0.5)" },
-  { key: "got_carried", label: "Covered", blurb: "Your team carried more of this win", hex: "#F5B942", glow: "rgba(245,185,66,0.5)" },
+  { key: "got_carried", label: "Got carried", blurb: "Your team carried more of this win", hex: "#F5B942", glow: "rgba(245,185,66,0.5)" },
   { key: "carried", label: "Carried", blurb: "Your performance drove this win", hex: "#35D99A", glow: "rgba(53,217,154,0.5)" },
-  { key: "dragged", label: "Stranded", blurb: "You played well, but the match was lost", hex: "#7C8CFF", glow: "rgba(124,140,255,0.5)" },
+  { key: "dragged", label: "Dragged", blurb: "You played well, but the match was lost", hex: "#7C8CFF", glow: "rgba(124,140,255,0.5)" },
   { key: "neutral", label: "Neutral", blurb: "Your performance did not strongly swing the result", hex: "#9AA4B2", glow: "rgba(154,164,178,0.35)" },
   { key: "draw", label: "Draw", blurb: "The match ended level", hex: "#A98CF4", glow: "rgba(169,140,244,0.35)" },
 ];
