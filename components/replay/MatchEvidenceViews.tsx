@@ -62,7 +62,7 @@ export function ReplayMetricView({ tab, player, report, coverage }: {
   coverage: boolean;
 }) {
   const definitions = useMemo(() => definitionsForTab(tab), [tab]);
-  const replayResults = useMemo(() => metricResults(report), [report]);
+  const replayResults = useMemo(() => metricResults(report, player), [report, player]);
 
   return (
     <section aria-labelledby="replay-domain-title" className="min-w-0 overflow-hidden rounded-xl border border-border/40 bg-card">
@@ -73,7 +73,7 @@ export function ReplayMetricView({ tab, player, report, coverage }: {
             <h2 id="replay-domain-title" className="mt-2 text-2xl font-normal tracking-[-0.03em]">{REPLAY_TABS.find((item) => item.key === tab)?.label}</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{domainDescription(tab)}</p>
           </div>
-          <Badge variant={coverage ? "warning" : "muted"}>{coverage ? "Replay retained · extraction pending" : "Replay required"}</Badge>
+          <Badge variant={coverage ? "success" : "muted"}>{coverage ? "Compact replay report ready" : "Replay required"}</Badge>
         </div>
       </header>
       <div className="divide-y divide-border/35">
@@ -185,22 +185,26 @@ function henrikResult(metricId: string, player: MatchPlayer): (Partial<MetricRes
   return value === undefined ? undefined : { value, status: "derived", coverage: 1, source: "Henrik Match API" };
 }
 
-function metricResults(report: Record<string, unknown> | null): Map<string, Partial<MetricResult>> {
+function metricResults(
+  report: Record<string, unknown> | null,
+  selectedPlayer?: MatchPlayer,
+): Map<string, Partial<MetricResult>> {
   const results = new Map<string, Partial<MetricResult>>();
   if (!report) return results;
   const candidates: unknown[] = [];
   if (Array.isArray(report.metrics)) candidates.push(...report.metrics);
-  if (Array.isArray(report.players) && report.players.length === 1) {
-    for (const player of report.players) {
-      if (!player || typeof player !== "object") continue;
-      const metrics = (player as Record<string, unknown>).metrics;
-      if (Array.isArray(metrics)) candidates.push(...metrics);
-      else if (metrics && typeof metrics === "object") {
-        for (const [metricId, value] of Object.entries(metrics as Record<string, unknown>)) {
-          if (typeof value === "number") candidates.push({ metricId, value, status: "derived", coverage: 1 });
-          else if (value && typeof value === "object") candidates.push({ metricId, ...(value as Record<string, unknown>) });
-        }
-      }
+  const reportPlayers = Array.isArray(report.players)
+    ? report.players.filter((value): value is Record<string, unknown> => Boolean(value && typeof value === "object"))
+    : [];
+  const matchedPlayer = selectedPlayer
+    ? reportPlayers.find((value) => matchesRosterPlayer(value.identity, selectedPlayer))
+    : reportPlayers.length === 1 ? reportPlayers[0] : undefined;
+  const metrics = matchedPlayer?.metrics;
+  if (Array.isArray(metrics)) candidates.push(...metrics);
+  else if (metrics && typeof metrics === "object") {
+    for (const [metricId, value] of Object.entries(metrics as Record<string, unknown>)) {
+      if (typeof value === "number") candidates.push({ metricId, value, status: "derived", coverage: 1 });
+      else if (value && typeof value === "object") candidates.push({ metricId, ...(value as Record<string, unknown>) });
     }
   }
   for (const candidate of candidates) {
@@ -209,6 +213,15 @@ function metricResults(report: Record<string, unknown> | null): Map<string, Part
     if (typeof value.metricId === "string") results.set(value.metricId, value as unknown as Partial<MetricResult>);
   }
   return results;
+}
+
+function matchesRosterPlayer(identityValue: unknown, player: MatchPlayer): boolean {
+  if (!identityValue || typeof identityValue !== "object") return false;
+  const identity = identityValue as Record<string, unknown>;
+  if (player.puuid && typeof identity.puuid === "string" && identity.puuid.toLowerCase() === player.puuid.toLowerCase()) return true;
+  return typeof identity.gameName === "string" && typeof identity.tagLine === "string"
+    && identity.gameName.toLowerCase() === player.name.toLowerCase()
+    && identity.tagLine.toLowerCase() === player.tag.toLowerCase();
 }
 
 function humanizeMetricId(id: string): string {

@@ -51,10 +51,22 @@ const Replay2DViewer = dynamic(() => import("@/components/replay/Replay2DViewer"
   loading: () => <Card><CardContent className="flex min-h-72 items-center justify-center text-sm text-muted-foreground">Loading replay viewer…</CardContent></Card>,
 });
 const coverageDomains = ["Combat", "Aim", "Movement", "Economy", "Utility", "Duels", "Rounds", "Map"] as const;
-const emptyCoverage: Coverage = { available: false, uploads: 0, routed: 0, processing: 0 };
+const emptyCoverage: Coverage = {
+  available: false, uploads: 0, retained: 0, ready: 0,
+  routed: 0, processing: 0, failed: 0, unsupported: 0,
+};
 
 type LegacyDomain = "Overview" | "Combat" | "Aim" | "Movement" | "Economy" | "Utility" | "Duels" | "Rounds";
-type Coverage = { available: boolean; uploads: number; routed: number; processing: number };
+type Coverage = {
+  available: boolean;
+  uploads: number;
+  retained: number;
+  ready: number;
+  routed: number;
+  processing: number;
+  failed: number;
+  unsupported: number;
+};
 type DomainRow = {
   domain: Exclude<LegacyDomain, "Overview">;
   icon: React.ReactNode;
@@ -109,15 +121,18 @@ function MatchInner() {
 
     async function loadMatch() {
       try {
-        const [matchResponse, coverageResponse, reportResponse] = await Promise.all([
-          fetch(`/api/match?${query.toString()}`, { signal: controller.signal }),
-          fetch(`/api/replay-coverage/${id}`, { signal: controller.signal }).catch(() => null),
-          fetch(`/api/replay-reports/${id}`, { signal: controller.signal }).catch(() => null),
-        ]);
+        const matchResponse = await fetch(`/api/match?${query.toString()}`, { signal: controller.signal });
         const match = await matchResponse.json() as MatchDetail & { error?: string };
         if (!matchResponse.ok || match.error) {
           throw new Error(match.error || "The match service did not return a report.");
         }
+
+        // Loading Henrik first durably records the authoritative roster before
+        // the replay report is redacted and joined for public presentation.
+        const [coverageResponse, reportResponse] = await Promise.all([
+          fetch(`/api/replay-coverage/${id}`, { signal: controller.signal }).catch(() => null),
+          fetch(`/api/replay-reports/${id}`, { signal: controller.signal }).catch(() => null),
+        ]);
 
         let replayCoverage: Coverage | null = null;
         if (coverageResponse?.ok) {
@@ -312,7 +327,11 @@ function MatchHeader({ data, coverage, playerClaim }: { data: MatchDetail; cover
           <div className="min-w-0 text-left md:text-right">
             <p className="truncate text-xs font-semibold" style={{ color: bucket.hex }}>{bucket.label}</p>
             <p className="mt-1 truncate text-xs font-medium text-muted-foreground">
-              {coverage.available ? `${coverage.uploads} raw replay${coverage.uploads === 1 ? "" : "s"} retained` : "Riot Match API facts"}
+              {coverage.ready
+                ? `${coverage.ready} replay report${coverage.ready === 1 ? "" : "s"} ready`
+                : coverage.retained
+                  ? `${coverage.retained} raw replay${coverage.retained === 1 ? "" : "s"} retained`
+                  : "Riot Match API facts"}
             </p>
           </div>
           <MatchReplayDialog matchId={data.id} playerClaim={playerClaim} />
@@ -425,7 +444,7 @@ function PlayerLedger({ player, verdict, activeDomain, coverage }: {
       {coverage.available && (
         <div className="flex items-center gap-2 border-t border-border/30 px-4 py-3 text-xs font-medium text-muted-foreground">
           <Database aria-hidden="true" className="size-3.5 text-sky-300" />
-          A raw replay is retained. Detailed extraction is deliberately deferred.
+          Compact replay analysis is ready. Unsupported domains remain explicitly unavailable.
         </div>
       )}
     </section>
@@ -544,8 +563,10 @@ function DataCoverage({ coverage, authenticated, matchId, returnPath, playerClai
         <div className="border-t border-border/30 pt-4 text-sm leading-6 text-muted-foreground lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
           <p>
             {coverage.available
-              ? "A raw replay is retained for this match. Detailed extraction is deliberately deferred until the review pipeline is ready."
-              : "Replay-derived facts are not available for this match. You can contribute a replay now, but detailed analysis is not released yet."}
+              ? "A compact replay report is ready for this match. Only released, evidence-backed beta metrics are shown."
+              : coverage.retained
+                ? "A raw replay is retained and waiting for analysis."
+                : "Replay-derived facts are not available for this match. You can contribute a replay now."}
           </p>
           <div className="mt-3"><MatchReplayDialog matchId={matchId} playerClaim={playerClaim} /></div>
           {!authenticated && (
@@ -561,7 +582,9 @@ function DataCoverage({ coverage, authenticated, matchId, returnPath, playerClai
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-sky-300" />
           Riot Match API facts are public. Replay facts appear only after extraction and review.
         </span>
-        {coverage.available && <Badge variant="success"><Database aria-hidden="true" className="mr-1 size-3" /> Raw replay retained</Badge>}
+        {coverage.available
+          ? <Badge variant="success"><Database aria-hidden="true" className="mr-1 size-3" /> Replay report ready</Badge>
+          : coverage.retained > 0 && <Badge variant="secondary"><Database aria-hidden="true" className="mr-1 size-3" /> Raw replay retained</Badge>}
       </div>
     </section>
   );

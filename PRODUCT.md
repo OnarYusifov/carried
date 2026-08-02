@@ -24,7 +24,7 @@ The feature ambition is informed by the breadth of CS2 analysis products such as
 
 ## Operating Context
 
-Existing permanent player profiles remain keyed by Riot PUUID. From a specific match, anyone may contribute any `.vrf`; that match and player PUUID are retained as pending context, not falsely presented as replay-verified identity. The public `/contribute` page accepts individual files and browser folders without asking users to classify them. Signed-in users retain account ownership and progress; anonymous contributors receive a private browser identity that is claimed automatically after registration or login. Uploads go directly to private S3-compatible storage. During point 1 the durable worker only streams, size-checks, hashes, and retains each compact source. Match-ID verification and all expanded parser output are deferred.
+Existing permanent player profiles remain keyed by Riot PUUID. From a specific match, anyone may contribute any `.vrf`; that match and player PUUID are retained only as expected context until the analysis worker extracts the authoritative replay MatchID. The public `/contribute` page accepts individual files and browser folders without asking users to classify them. Signed-in users retain account ownership and progress; anonymous contributors receive a private browser identity that is claimed automatically after registration or login. Uploads go directly to private S3-compatible storage. Intake streams, size-checks, hashes, and retains each source; analysis performs authoritative routing and publishes only released compact metrics.
 
 Reviewers inspect blocking cases, metric evidence, and domain coverage before approving a factual domain. New game patches are quarantined until compatibility is established. The current and previous patch are the supported processing window.
 
@@ -42,12 +42,12 @@ PostgreSQL is the durable system of record for Henrik match payloads, the player
 - Every metric has an immutable definition version, eligibility rule, exclusions, dependencies, coverage, status, and evidence references.
 - Factual domains release progressively. Failed or unavailable values are hidden with a specific reason while unaffected facts remain visible.
 - Coaching verdicts and win probability added are intentionally gated. The beta does not publish heuristic verdicts.
-- Match reports are public in the existing career flow. Contributor status is private to the contributor browser or signed-in account. Player identities from replay data appear only when explicitly opted in; everyone else is represented by a stable match-local anonymous label.
+- Match reports are public in the existing career flow. Contributor status is private to the contributor browser or signed-in account. Replay subjects may be attached to public player statistics only when both MatchID and PUUID reconcile against that match's public Henrik roster; unresolved parser identifiers remain private and appear only as stable match-local anonymous labels.
 - Raw replays are retained for the long-term collection window (currently ten years unless deletion or storage policy requires a reviewed change). Derived reports are retained until account deletion; only data that is genuinely anonymous may remain afterward.
 - The corpus may collect immediately for coverage and validation, but model training does not begin until full-match analysis is approved.
 - The validation target is at least 500 invited-tester matches covering every map, agent, side, supported mode, and two supported patches, plus at least 50 manually reviewed samples for each released domain.
 - Fresh uploads outrank reprocessing and backfills. Collection limits are high technical abuse guards, not a marketed product cap. No throughput claim is published before capacity is measured.
-- The point-1 Dokploy worker handles two concurrent streaming checksum jobs and cannot invoke the parser. Capacity must be measured before increasing concurrency or making throughput claims.
+- The intake worker handles two concurrent streaming checksum jobs and cannot invoke the parser. The separate analysis worker parses one replay at a time with explicit pause/canary/active controls. Capacity must be measured before increasing concurrency or making throughput claims.
 - Henrik-derived fields remain the trusted source on disagreement until a developer reviews and releases the corresponding replay domain.
 - Agent names shown to users must be Riot's real public agent names such as Jett and Chamber, never internal codenames.
 

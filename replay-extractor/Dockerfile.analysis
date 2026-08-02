@@ -9,17 +9,26 @@ COPY parser-patches/replay-metadata.patch /tmp/replay-metadata.patch
 RUN cd /src/parser \
     && git apply /tmp/replay-metadata.patch \
     && dotnet publish src/CliReader/CliReader.csproj -c Release -r linux-musl-x64 \
-       --self-contained true -p:PublishSingleFile=true -o /opt/replay-parser
+       --self-contained true -p:PublishSingleFile=true -o /opt/replay-parser \
+    && printf '%s\n' "$REPLAY_PARSER_COMMIT" > /opt/replay-parser/PARSER_COMMIT
 
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production \
     REPLAY_PARSER_EXECUTABLE=/opt/replay-parser/CliReader \
-    REPLAY_ANALYSIS_POLL_MS=5000
-RUN addgroup -g 10001 analysis && adduser -D -u 10001 -G analysis analysis
+    REPLAY_ANALYSIS_MODE=paused \
+    REPLAY_ANALYSIS_POLL_MS=5000 \
+    REPLAY_ANALYSIS_LEASE_MINUTES=30 \
+    REPLAY_ANALYSIS_MAX_ATTEMPTS=2 \
+    REPLAY_ANALYSIS_HEALTH_FILE=/tmp/replay-analysis-worker-health
+RUN apk add --no-cache icu-libs \
+    && addgroup -g 10001 analysis \
+    && adduser -D -u 10001 -G analysis analysis
 COPY --chown=analysis:analysis package.json package-lock.json /app/
 RUN npm ci --omit=dev
 COPY --from=parser /opt/replay-parser /opt/replay-parser
-COPY --chown=analysis:analysis analysis-worker.mjs compact-analysis.mjs /app/
+COPY --chown=analysis:analysis analysis-worker.mjs compact-analysis.mjs replay-routing.mjs /app/
 USER analysis
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "const fs=require('node:fs');const p='/tmp/replay-analysis-worker-health';const age=Date.now()-fs.statSync(p).mtimeMs;if(age>90000)process.exit(1)"
 CMD ["node", "/app/analysis-worker.mjs"]

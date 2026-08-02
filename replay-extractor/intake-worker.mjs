@@ -9,6 +9,7 @@ import {
 import { Worker } from "bullmq";
 import Redis from "ioredis";
 import pg from "pg";
+import { deferredReplayRoute, verifiedReplayRoute } from "./replay-routing.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl && !process.env.PGHOST) {
@@ -22,7 +23,7 @@ const redisUrl = required("REDIS_URL");
 const bucket = required("REPLAY_S3_BUCKET");
 const queueName = process.env.REPLAY_QUEUE_NAME || "carried-replay-processing";
 const parserCommit = process.env.REPLAY_PARSER_COMMIT || "7106d5acba980c5bdc94a193918f605e43b3c687";
-const maxUploadBytes = positiveInteger(process.env.MAX_UPLOAD_BYTES, 1_610_612_736);
+const maxUploadBytes = positiveInteger(process.env.REPLAY_MAX_UPLOAD_BYTES, 1_610_612_736);
 const rawRetentionDays = positiveInteger(process.env.REPLAY_RAW_RETENTION_DAYS, 3650);
 const concurrency = positiveInteger(process.env.REPLAY_WORKER_CONCURRENCY, 2);
 const healthFile = process.env.REPLAY_WORKER_HEALTH_FILE || "/tmp/replay-intake-worker-health";
@@ -119,7 +120,7 @@ async function reusableVerifiedRouting(jobId, sha256) {
   const result = await pool.query(
     `SELECT j.match_id, j.replay_build, j.game_patch
      FROM replay_uploads u JOIN replay_jobs j ON j.upload_id = u.id
-     WHERE u.sha256 = $1 AND j.parser_commit = $2 AND j.state = 'ingested'
+     WHERE u.sha256 = $1 AND j.parser_commit = $2 AND j.state IN ('ingested','ready')
        AND j.id <> $3 AND j.match_id IS NOT NULL
        AND j.routing_manifest->>'verification' IN ('parser', 'replay-verified', 'reused-verified-sha256')
      ORDER BY j.finished_at DESC LIMIT 1`,
@@ -129,30 +130,19 @@ async function reusableVerifiedRouting(jobId, sha256) {
 }
 
 function routeFromVerifiedDuplicate(expectedMatchId, reused) {
-  const expected = isUuid(expectedMatchId) ? expectedMatchId.toLowerCase() : null;
-  const actual = reused.match_id.toLowerCase();
-  return {
-    status: expected ? expected === actual ? "matched" : "redirected" : "organized",
-    expectedMatchId: expected,
-    actualMatchId: actual,
+  return verifiedReplayRoute(expectedMatchId, reused.match_id, {
     replayBuild: reused.replay_build,
     gamePatch: reused.game_patch,
     verification: "reused-verified-sha256",
     extraction: "deferred",
-  };
+  });
 }
 
 function routeWithoutExtraction(expectedMatchId) {
-  const expected = isUuid(expectedMatchId) ? expectedMatchId.toLowerCase() : null;
   return {
-    status: expected ? "organized" : "unassigned",
-    expectedMatchId: expected,
-    actualMatchId: expected,
+    ...deferredReplayRoute(expectedMatchId),
     replayBuild: null,
     gamePatch: null,
-    verification: "deferred",
-    association: expected ? "match-upload-context" : "raw-corpus",
-    extraction: "deferred",
   };
 }
 

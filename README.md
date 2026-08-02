@@ -1,6 +1,6 @@
 # Carried
 
-Carried is a VALORANT match-analysis application. The `beta` branch is canonical: Riot IDs resolve to permanent PUUID profiles, server-owned analysis jobs survive closed tabs and restarts, PostgreSQL durably preserves match history and RR records, and Redis accelerates hot reads and queues. Henrik-backed facts remain the trusted product source. Replay development follows the six sequential milestones in [`replay-extractor/FEATURE_ROADMAP.md`](replay-extractor/FEATURE_ROADMAP.md); only milestone 1 is active.
+Carried is a VALORANT match-analysis application. The `main` branch is canonical: Riot IDs resolve to permanent PUUID profiles, server-owned analysis jobs survive closed tabs and restarts, PostgreSQL durably preserves match history and RR records, and Redis accelerates hot reads and queues. Henrik-backed facts remain the trusted product source. Replay analysis is released incrementally behind database-backed domain gates.
 
 ## Canonical beta flow
 
@@ -9,24 +9,24 @@ Carried is a VALORANT match-analysis application. The `beta` branch is canonical
 3. `/api/analyze` creates or reuses a durable, per-PUUID analysis job; `/api/analyze/[id]` is polled while the serialized Henrik worker runs.
 4. Current-Act matches are normalized and scored with ACS, K/D, damage delta per round, and KAST. Raw Henrik payloads, player records, profile snapshots, and the permanent match-to-RR ledger are written to PostgreSQL; Redis remains a hot copy.
 5. Selecting a career-history match opens `/match/[id]`, a stats-first report. Replay upload is a secondary source action inside that report.
-6. `/contribute` accepts public replay contributions. The worker verifies, retains, and routes each file by its actual Match ID without publishing replay-derived gameplay facts in milestone 1.
+6. `/contribute` accepts public replay contributions. Intake retains each file; the separate analysis worker extracts its authoritative MatchID, validates replay subjects against Henrik's roster, and publishes only released beta metrics.
 
-## Active milestone: replay intake foundation
+## Active release: replay intake plus compact analysis
 
-Milestone 1 creates space for later replay facts without claiming to have extracted or analyzed them. It currently provides:
+The production-safe foundation currently provides:
 
 - public anonymous or signed-in replay contribution, with invite-only reviewer administration;
 - direct multipart uploads to private S3-compatible storage;
 - durable PostgreSQL upload, batch, job, artifact, and provenance records;
 - a Redis/BullMQ worker queue with database-backed recovery;
 - authoritative source size and SHA-256 validation;
-- a terminal `ingested` state that means “retained, transport-validated, and routed by replay Match ID,” not “gameplay facts approved”;
+- an `ingested` state that means “retained and transport-validated”; only `ready` means a compact report was persisted;
 - stale multipart cleanup and the currently approved ten-year raw-object retention window;
 - explicit failed, unsupported, and quarantine states for future processing;
 - Better Auth sessions and credential accounts backed by PostgreSQL;
 - separate Dokploy services: the existing web application, managed PostgreSQL and Redis, template-based S3-compatible storage, and one resource-bounded replay worker.
 
-Parser-derived gameplay facts, metric organization, calculation validation, aggregate statistics, WPA, and coaching are not released in this milestone. The worker may read the replay header needed to determine the authoritative Match ID, then it stops. Later database tables and code may exist as inactive scaffolding, but the deployed worker is locked by `REPLAY_ACTIVE_MILESTONE=1`.
+The compact analysis release publishes parser-backed shot count and a visibly labeled stopped-shot velocity proxy. Unsupported metrics, aggregate statistics, WPA, and coaching remain unavailable. `REPLAY_ACTIVE_MILESTONE=1` continues to lock the intake worker; the separate analysis worker is controlled by `REPLAY_ANALYSIS_MODE`.
 
 ## Verification without local hosting
 
@@ -53,8 +53,9 @@ The production services are:
 | `carried-postgres` | Native PostgreSQL Database service | None | Durable career, auth, replay, and provenance data |
 | `carried-replay-storage` | Official Dokploy MinIO template | Template-generated HTTPS hostname → S3 API port 9000 | Private replay objects and signed multipart upload transport |
 | `carried-replay-worker` | Application built from `replay-extractor/Dockerfile` | None | Dedicated replay parser/worker boundary; it remains intake-only until parser milestone approval |
+| `carried-replay-analysis` | Application built from `replay-extractor/Dockerfile.analysis` | None | Sequential pinned parser, authoritative routing, compact metrics, and private `analysis.json` publication |
 
-All five belong to the existing Carried project and `production` environment. Put shared connection values at project/environment scope and reference them from the exact services that consume them. The web and worker exchange durable state through PostgreSQL, Redis, and the private S3 bucket; they do not need a shared writable application filesystem. The MinIO template owns its persistent named volume. If a future parser needs scratch space, mount a worker-only temporary volume rather than coupling web deployments to parser files.
+All six belong to the existing Carried project and `production` environment. Put shared connection values at project/environment scope and reference them from the exact services that consume them. The web and workers exchange durable state through PostgreSQL, Redis, and the private S3 bucket; they do not need a shared writable application filesystem. The MinIO template owns its persistent named volume. The analysis worker alone owns a temporary scratch volume through `TMPDIR`.
 
 Dokploy must provide these secrets/environment values to `carried-web`:
 
@@ -96,7 +97,7 @@ Migration `004_career_henrik_data.sql` creates durable career tables. Runtime re
 
 The existing web image applies ordered SQL from [`db/migrations`](db/migrations) before Next.js starts. A PostgreSQL advisory lock serializes concurrent releases. Run the Redis backfill separately after migrations so a large legacy cache does not create web deployment downtime.
 
-Do not change `REPLAY_ACTIVE_MILESTONE` or enable parser-derived output until milestone 1 has been reviewed and the user explicitly approves milestone 2.
+Keep `REPLAY_ACTIVE_MILESTONE=1` on intake. Roll analysis from `paused` to `canary` and then `active`; release only metric domains whose database gate is `beta` or `approved`.
 
 ## Product record
 

@@ -2,7 +2,7 @@ FROM node:22-alpine
 
 WORKDIR /app
 ENV NODE_ENV=production \
-    MAX_UPLOAD_BYTES=1610612736 \
+    REPLAY_MAX_UPLOAD_BYTES=1610612736 \
     REPLAY_WORKER_CONCURRENCY=2 \
     REPLAY_WORKER_HEALTH_FILE=/tmp/replay-intake-worker-health
 
@@ -11,7 +11,7 @@ RUN addgroup -g 10001 intake \
 
 COPY --chown=intake:intake package.json package-lock.json /app/
 RUN npm ci --omit=dev
-COPY --chown=intake:intake intake-worker.mjs /app/intake-worker.mjs
+COPY --chown=intake:intake intake-worker.mjs replay-routing.mjs /app/
 
 USER intake
 

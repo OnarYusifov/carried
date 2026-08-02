@@ -11,7 +11,7 @@ The worker:
 5. stores source provenance and a deferred-identity routing manifest;
 6. expires stale multipart sessions and retained raw objects according to policy.
 
-The intake worker does **not** run the parser. The analysis worker consumes retained jobs with a known match ID, runs the pinned parser in temporary storage, compacts its supported movement and gunplay exports into `analysis.json`, uploads that compact artifact, and deletes the temporary expansion. It labels the current stopped-shot calculation as a proxy and keeps game state, world state, crosshair placement, economy, utility, rounds, WPA and coaching unavailable because the upstream parser does not decode the evidence they require.
+The intake worker does **not** run the parser or trust match-page context as identity. The analysis worker consumes every retained job, extracts the authoritative MatchID, routes exact and bulk uploads, joins character actors to replay subjects, compacts supported movement and gunplay exports into `analysis.json`, uploads that compact artifact, and deletes the temporary expansion. It labels the current stopped-shot calculation as a proxy and keeps world state, crosshair placement, economy, utility, complete rounds, WPA and coaching unavailable.
 
 Deploy the analysis worker with the same database and S3 settings, using `Dockerfile.analysis`. It polls retained jobs and requires no Redis connection. The image pins the parser commit, applies the local manifest patch and builds the CLI as a self-contained .NET executable.
 
@@ -38,8 +38,13 @@ node --test test/agent-catalog.test.mjs
 
 Analysis-only configuration:
 
+- `REPLAY_ANALYSIS_MODE` (`paused`, `canary`, or `active`; defaults to `paused`)
+- `REPLAY_ANALYSIS_CANARY_JOB_IDS` (comma-separated UUIDs required in canary mode)
 - `REPLAY_PARSER_EXECUTABLE` (defaults to the binary included in `Dockerfile.analysis`)
 - `REPLAY_ANALYSIS_POLL_MS` (defaults to 5000)
+- `REPLAY_ANALYSIS_LEASE_MINUTES` (defaults to 30)
+- `REPLAY_ANALYSIS_MAX_ATTEMPTS` (defaults to 2)
 - `REPLAY_STOPPED_VELOCITY_THRESHOLD` (temporary proxy threshold; defaults to 30 and remains visibly labeled as a proxy)
+- `TMPDIR` (worker-only scratch volume; never shared with the web service)
 
 Shared connection values come from the Carried project's Dokploy environment variables. Secrets belong in Dokploy and must never be committed as resource exports.
