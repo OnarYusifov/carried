@@ -140,38 +140,6 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-.hero-shell {
-  position: relative;
-  display: grid;
-  min-height: 320px;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
-  padding: 28px;
-}
-
-.hero-shell::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(52, 211, 153, 0.08), transparent 32%),
-    linear-gradient(270deg, rgba(56, 189, 248, 0.1), transparent 34%);
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  max-width: 880px;
-}
-
-.search-panel {
-  background: rgba(12, 15, 20, 0.86);
-}
-
 .profile-panel {
   background: #12171f;
 }
@@ -182,7 +150,8 @@ select {
 }
 
 input::placeholder {
-  color: rgba(255, 255, 255, 0.32);
+  color: var(--muted-foreground);
+  opacity: 1;
 }
 
 
@@ -291,18 +260,39 @@ input::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
   .scan-loader__sweep,
   .scan-loader__dot {
     animation: none;
+  }
+
+  [data-slot="button"]:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  input:focus-visible,
+  select:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  [data-slot="card"],
+  [data-slot="dialog-content"] {
+    border: 1px solid CanvasText;
   }
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.24); border-radius: 0; }
-
-@media (min-width: 768px) {
-  .hero-shell {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 40px;
-  }
-}

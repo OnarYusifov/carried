@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Database, FileUp, FolderUp, Info, Loader2, UploadCloud } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileUp, FolderUp, Info, Loader2, UploadCloud } from "lucide-react";
 import type { ReplayJobDto } from "@/lib/replay/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -24,12 +23,37 @@ type UploadGrant = {
 
 type ApiFailure = { error?: string; code?: string };
 
+const replayApiErrorMessages: Partial<Record<string, string>> = {
+  authentication_required: "Sign in and try the upload again.",
+  batch_not_found: "Carried couldn’t find this upload. Select the replays and try again.",
+  contribution_unavailable: "Replay uploads are unavailable right now. Try again later.",
+  contributor_blocked: "Carried can’t accept uploads from this account or browser.",
+  daily_bytes_reached: "You’ve reached today’s replay upload limit. Try again tomorrow.",
+  daily_quota_reached: "You’ve reached today’s replay upload limit. Try again tomorrow.",
+  invalid_replay_filename: "Choose a replay file whose name ends in .vrf.",
+  job_not_found: "Carried couldn’t find this replay status. Refresh the page and try again.",
+  permission_denied: "This account does not have permission to upload replays.",
+  replay_too_large: "This replay is larger than the upload limit. Choose a smaller .vrf file.",
+  storage_unavailable: "Replay uploads are unavailable right now. Try again later.",
+  upload_already_completed: "This replay has already been uploaded. Refresh the page to see its status.",
+  upload_endpoint_unavailable: "Replay uploads are unavailable right now. Try again later.",
+  upload_not_active: "This upload is no longer active. Select the replay and try again.",
+  upload_not_found: "Carried couldn’t find this upload. Select the replay and try again.",
+  upload_size_mismatch: "The uploaded file was incomplete. Select the replay and try again.",
+};
+
+function apiFailureMessage(body: ApiFailure, status: number): string {
+  const knownMessage = body.code ? replayApiErrorMessages[body.code] : undefined;
+  if (knownMessage) return knownMessage;
+  if (status >= 500) return "Carried couldn’t complete the upload right now. Try again later.";
+  return body.error || "Carried couldn’t complete that request. Try again.";
+}
+
 async function apiJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
   const response = await fetch(input, init);
   const body = await response.json().catch(() => ({})) as T & ApiFailure;
   if (!response.ok) {
-    const route = typeof input === "string" ? input.split("?")[0] : "replay API";
-    throw new Error(body.error || `The replay service returned HTTP ${response.status} at ${route}.`);
+    throw new Error(apiFailureMessage(body, response.status));
   }
   return body;
 }
@@ -69,11 +93,11 @@ async function uploadFile(input: {
         body: input.file.slice(start, Math.min(start + grant.partSizeBytes, input.file.size)),
       });
     } catch {
-      throw new Error("Could not reach the replay storage upload domain.");
+      throw new Error("Carried couldn’t reach private replay storage. Check your connection and try again.");
     }
-    if (!response.ok) throw new Error(`Upload stopped at part ${part.partNumber}.`);
+    if (!response.ok) throw new Error("The replay upload was interrupted. Try the upload again.");
     const eTag = response.headers.get("etag");
-    if (!eTag) throw new Error("Object storage must expose the ETag response header to carried.trayb.az.");
+    if (!eTag) throw new Error("The replay reached storage, but Carried couldn’t confirm it. Try again later.");
     completedParts.push({ partNumber: part.partNumber, eTag });
     input.onProgress(Math.round(((index + 1) / grant.parts.length) * 88));
   }
@@ -93,7 +117,7 @@ async function uploadFile(input: {
     }
     await new Promise((resolve) => setTimeout(resolve, 2_000));
   }
-  throw new Error("The replay is safely queued, but routing is taking longer than expected.");
+  throw new Error("Your replay is saved and still being prepared. You don’t need to upload it again.");
 }
 
 export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; playerClaim?: { puuid: string; riot: string } }) {
@@ -122,7 +146,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary" size="sm"><UploadCloud className="size-3.5" /> Add replay data</Button>
+        <Button variant="secondary" size="sm"><UploadCloud aria-hidden="true" className="size-3.5" /> Add replay data</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -132,7 +156,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
           </DialogDescription>
         </DialogHeader>
         <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 px-5 text-center hover:border-sky-400/45">
-          <FileUp className="mb-3 size-6 text-sky-300" />
+          <FileUp aria-hidden="true" className="mb-3 size-6 text-sky-300" />
           <span className="text-sm font-semibold">{file ? file.name : "Choose a VALORANT replay"}</span>
           <span className="mt-1 text-xs text-white/40">Compact raw `.vrf` source file</span>
           <input className="sr-only" type="file" accept=".vrf" onChange={(event) => setFile(event.target.files?.[0] || null)} />
@@ -141,7 +165,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
         {job && <RoutingResult job={job} />}
         <Button className="mt-5 w-full" onClick={submit} disabled={!file || busy}>
-          {busy ? <><Loader2 className="size-4 animate-spin" /> Safely retaining replay…</> : "Upload replay"}
+          {busy ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Safely retaining replay…</> : "Upload replay"}
         </Button>
         <p className="mt-3 text-center text-xs leading-5 text-white/35">
           We retain first. Match identity and detailed extraction happen later, when that stage is ready.
@@ -175,7 +199,7 @@ export function BulkContributionPanel() {
   function select(next: FileList | null) {
     const valid = Array.from(next || []).filter((file) => file.name.toLowerCase().endsWith(".vrf"));
     setFiles(valid);
-    setError(valid.length ? "" : "Choose one or more .vrf replay files.");
+    setError(valid.length ? "" : "No .vrf replay files were found. Choose a .vrf file or select another folder.");
   }
 
   async function contribute() {
@@ -196,13 +220,13 @@ export function BulkContributionPanel() {
           batchId: batch.id,
           onProgress: (fileProgress) => setProgress(Math.round(((index + fileProgress / 100) / files.length) * 100)),
         });
-        await refresh();
       }
+      await refresh();
       setFiles([]);
       setCurrent("");
       setProgress(100);
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : "Contribution failed.");
+      setError(uploadError instanceof Error ? uploadError.message : "Carried couldn’t upload these replays. Try again.");
       await refresh().catch(() => {});
     } finally {
       setBusy(false);
@@ -210,84 +234,104 @@ export function BulkContributionPanel() {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(20rem,.75fr)]">
-      <Card>
-        <CardHeader>
-          <CardTitle>Contribute replay files</CardTitle>
-          <CardDescription>Select any replay files or a folder. No match selection is needed; files go directly to private raw storage.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 p-5 text-center hover:border-sky-400/45">
-              <FileUp className="mb-3 size-6 text-sky-300" />
-              <span className="text-sm font-semibold">Choose replay files</span>
-              <span className="mt-1 text-xs text-white/40">One or several `.vrf` files</span>
+    <div className="space-y-10 md:space-y-12">
+      <section aria-labelledby="contribution-upload-title" className="rounded-xl bg-card p-5 ring-1 ring-foreground/10 sm:p-7">
+        <div className="max-w-2xl">
+          <h2 id="contribution-upload-title" className="text-xl font-semibold leading-7 tracking-[-0.01em]">Upload replays</h2>
+          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted-foreground">Choose individual .vrf files or select a folder. Files with other extensions are ignored.</p>
+        </div>
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 sm:gap-4">
+            <label className="flex min-h-24 cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border/70 bg-background/45 p-4 transition-[background-color,border-color,box-shadow] duration-150 hover:border-sky-400/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 active:bg-accent/30 sm:min-h-28 sm:p-5">
+              <FileUp aria-hidden="true" className="size-5 shrink-0 text-sky-300" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold leading-5">Choose replay files</span>
+                <span className="mt-1 block text-xs leading-4 text-muted-foreground">Select one or more .vrf files</span>
+              </span>
               <input className="sr-only" type="file" accept=".vrf" multiple onChange={(event) => select(event.target.files)} />
             </label>
-            <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 p-5 text-center hover:border-sky-400/45">
-              <FolderUp className="mb-3 size-6 text-emerald-300" />
-              <span className="text-sm font-semibold">Choose a folder</span>
-              <span className="mt-1 text-xs text-white/40">We find `.vrf` files inside</span>
+            <label className="flex min-h-24 cursor-pointer items-center gap-3 rounded-lg border border-dashed border-border/70 bg-background/45 p-4 transition-[background-color,border-color,box-shadow] duration-150 hover:border-sky-400/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 active:bg-accent/30 sm:min-h-28 sm:p-5">
+              <FolderUp aria-hidden="true" className="size-5 shrink-0 text-sky-300" />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold leading-5">Choose a folder</span>
+                <span className="mt-1 block text-xs leading-4 text-muted-foreground">Find .vrf files inside one folder</span>
+              </span>
               <input ref={folderRef} className="sr-only" type="file" multiple onChange={(event) => select(event.target.files)} />
             </label>
-          </div>
+        </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Badge variant={files.length ? "default" : "muted"}>{files.length} replay{files.length === 1 ? "" : "s"} selected</Badge>
-            {files.slice(0, 3).map((file) => <span key={`${file.name}-${file.size}`} className="max-w-44 truncate text-xs text-white/45">{file.name}</span>)}
-            {files.length > 3 && <span className="text-xs text-white/35">+{files.length - 3} more</span>}
+        <div className="mt-4 flex flex-col gap-3 sm:mt-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <Badge variant={files.length ? "secondary" : "muted"}>{files.length ? `${files.length} replay${files.length === 1 ? "" : "s"} selected` : "Select replays to continue"}</Badge>
+            {files.slice(0, 3).map((file) => <span key={`${file.name}-${file.size}`} className="max-w-52 truncate text-xs text-muted-foreground lg:max-w-64">{file.name}</span>)}
+            {files.length > 3 && <span className="text-xs text-muted-foreground">+{files.length - 3} more</span>}
           </div>
-
-          {(busy || progress > 0) && (
-            <div className="mt-5 space-y-2">
-              <div className="flex justify-between text-xs text-white/45"><span>{current || "Complete"}</span><span>{progress}%</span></div>
-              <Progress value={progress} aria-label={`Contribution ${progress}%`} />
-            </div>
-          )}
-          {error && <p role="alert" className="mt-4 text-sm text-rose-300">{error}</p>}
-          <Button className="mt-5" size="lg" disabled={!files.length || busy} onClick={contribute}>
-            {busy ? <><Loader2 className="size-4 animate-spin" /> Uploading {current}</> : <><UploadCloud className="size-4" /> Contribute selected replays</>}
+          <Button className="w-full md:w-auto" size="lg" disabled={!files.length || busy} onClick={contribute}>
+            {busy ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Uploading replays…</> : <><UploadCloud aria-hidden="true" className="size-4" /> Upload selected replays</>}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><Database className="size-4 text-emerald-300" /> What happens next</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm leading-6 text-white/55">
-          <p>Every file is retained with its checksum and source provenance. Known match context is recorded without expanding the replay.</p>
-          <p>No averages, coaching verdicts, or win-probability claims are calculated in this foundation stage.</p>
-          <div className="flex gap-2 rounded-lg border border-sky-400/15 bg-sky-400/[0.06] p-3 text-xs leading-5 text-sky-100/70">
-            <Info className="mt-0.5 size-4 shrink-0 text-sky-300" /> Anonymous contributions use a private browser identifier and abuse-safe network hash; raw addresses are not stored.
+        {(busy || progress > 0) && (
+          <div className="mt-4 space-y-2">
+            <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground"><span aria-live="polite" className="min-w-0 truncate">{current ? `Uploading ${current}` : "Upload complete"}</span><span className="shrink-0 tabular-data">{progress}%</span></div>
+            <Progress value={progress} aria-label={`Replay upload ${progress}%`} />
           </div>
-        </CardContent>
-      </Card>
+        )}
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+
+        <details className="group mt-6 border-t border-border/50 pt-5 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md font-medium text-foreground/80 outline-none marker:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+            <Info aria-hidden="true" className="size-4 text-sky-300" /> What happens after upload
+            <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180" />
+          </summary>
+          <ul className="mt-4 max-w-2xl space-y-2 pl-6 text-sm leading-6 text-muted-foreground">
+            <li>Carried stores each replay privately and records how it was submitted.</li>
+            <li>Uploading a replay does not create a match report yet. Match verification and detailed analysis happen in later processing.</li>
+            <li>Anonymous uploads stay linked to this browser. For abuse prevention, Carried stores a one-way network hash instead of your raw IP address.</li>
+          </ul>
+        </details>
+      </section>
 
       {jobs.length > 0 && (
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle>Recent contributions</CardTitle><CardDescription>Status is private to this browser or signed-in account.</CardDescription></CardHeader>
-          <CardContent className="space-y-2">
+        <section aria-labelledby="recent-contributions-title">
+          <h2 id="recent-contributions-title" className="text-lg font-semibold">Recent contributions</h2>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">Only you can see this history. Anonymous contributions stay with this browser; signed-in contributions stay with your account.</p>
+          <div className="mt-5 divide-y divide-border/40 border-y border-border/50">
             {jobs.map((job) => (
-              <div key={job.id} className="flex flex-col gap-2 rounded-lg border border-white/[0.07] bg-black/10 px-4 py-3 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{job.originalFilename}</p><p className="text-xs text-white/35">{new Date(job.createdAt).toLocaleString()}</p></div>
+              <div key={job.id} className="content-visibility-auto flex flex-col gap-2 py-4 md:flex-row md:items-center md:gap-3">
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{job.originalFilename}</p><p className="text-xs text-muted-foreground">{new Date(job.createdAt).toLocaleString()}</p></div>
                 <RoutingBadge job={job} />
-                {job.matchId && <code className="max-w-56 truncate text-xs text-white/35">{job.matchId}</code>}
+                {job.matchId && <code className="max-w-56 truncate text-xs text-muted-foreground">{job.matchId}</code>}
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       )}
     </div>
   );
 }
 
 function RoutingBadge({ job }: { job: ReplayJobDto }) {
-  if (["failed", "unsupported", "quarantined", "expired"].includes(job.state)) return <Badge variant="danger">Needs attention</Badge>;
-  if (job.routingStatus === "redirected") return <Badge variant="warning">Routed elsewhere</Badge>;
-  if (["matched", "organized"].includes(job.routingStatus)) return <Badge variant="success">Stored · context recorded</Badge>;
-  if (job.routingStatus === "unassigned") return <Badge variant="success">Stored · identity later</Badge>;
-  return <Badge variant="muted">{job.stage?.replaceAll("_", " ") || job.state}</Badge>;
+  if (job.state === "failed") return <Badge variant="danger">Processing failed</Badge>;
+  if (job.state === "unsupported") return <Badge variant="danger">Replay not supported</Badge>;
+  if (job.state === "quarantined") return <Badge variant="danger">Held for review</Badge>;
+  if (job.state === "expired") return <Badge variant="danger">Upload expired</Badge>;
+  if (job.routingStatus === "redirected") return <Badge variant="warning">Matched to another match</Badge>;
+  if (["matched", "organized"].includes(job.routingStatus)) return <Badge variant="success">Match verified</Badge>;
+  if (job.routingStatus === "unassigned") return <Badge variant="success">Saved · match not verified</Badge>;
+
+  const activeLabel: Partial<Record<ReplayJobDto["state"], string>> = {
+    uploading: "Starting upload",
+    validating: "Checking replay",
+    queued: "Waiting to process",
+    parsing: "Reading replay",
+    normalizing: "Preparing match data",
+    analyzing: "Preparing analysis",
+    reconciling: "Verifying match",
+    ingested: "Verification pending",
+    ready: "Verification pending",
+  };
+  return <Badge variant="muted">{activeLabel[job.state] || "Processing replay"}</Badge>;
 }
 
 function RoutingResult({ job }: { job: ReplayJobDto }) {
@@ -310,8 +354,8 @@ function RoutingResult({ job }: { job: ReplayJobDto }) {
     <div role={failed ? "alert" : "status"} className={`mt-4 rounded-lg border p-4 text-sm ${tone}`}>
       <p className="flex items-center gap-2 font-semibold">
         {failed || redirected || unresolved
-          ? <Info className={`size-4 ${failed ? "text-rose-300" : "text-amber-300"}`} />
-          : <CheckCircle2 className="size-4 text-emerald-300" />}
+          ? <Info aria-hidden="true" className={`size-4 ${failed ? "text-rose-300" : "text-amber-300"}`} />
+          : <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-300" />}
         {title}
       </p>
       {redirected && job.matchId && <p className="mt-2 break-all text-xs text-white/50">Actual Match ID: {job.matchId}</p>}

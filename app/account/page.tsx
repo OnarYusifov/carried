@@ -11,7 +11,7 @@ import { contributorLeaderboard, contributorProgress } from "@/lib/replay/progre
 import { jobsForPrincipal } from "@/lib/replay/repository";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Contributor account · VALORANT reports beta" };
+export const metadata: Metadata = { title: "Contributor account" };
 
 export default async function AccountPage() {
   const user = await currentUser();

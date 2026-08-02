@@ -1,44 +1,221 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-08-01T00:00:00.000Z",
+  "generatedAt": "2026-08-02T08:46:45.5099860+03:00",
   "title": "Design System: Carried",
   "extensions": {
     "colorMeta": {
-      "field": { "role": "neutral", "displayName": "Field", "canonical": "#14161f", "tonalRamp": ["#0b0c12", "#14161f", "#252834", "#3a3e4c", "#595e6e", "#7f8595", "#b5bac5", "#e7e9ee"] },
-      "history": { "role": "primary", "displayName": "History Sky", "canonical": "#38bdf8", "tonalRamp": ["#082f49", "#0c4a6e", "#0369a1", "#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#e0f2fe"] },
-      "carried": { "role": "secondary", "displayName": "Carried Green", "canonical": "#34d399", "tonalRamp": ["#022c22", "#064e3b", "#047857", "#059669", "#10b981", "#34d399", "#6ee7b7", "#d1fae5"] },
-      "caution": { "role": "tertiary", "displayName": "Caution Amber", "canonical": "#fbbf24", "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fef3c7"] },
-      "cost": { "role": "tertiary", "displayName": "Cost Rose", "canonical": "#fb7185", "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#e11d48", "#f43f5e", "#fb7185", "#ffe4e6"] }
+      "field": {
+        "role": "neutral",
+        "displayName": "Tactical Field",
+        "canonical": "#0c0f14",
+        "tonalRamp": ["#07090c", "#0c0f14", "#171c25", "#272e3a", "#3d4655", "#606b7b", "#9ca5b2", "#e7e9ee"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Report Surface",
+        "canonical": "#12171f",
+        "tonalRamp": ["#090c10", "#12171f", "#202834", "#343e4c", "#4e5a69", "#74808f", "#adb5c0", "#edf0f4"]
+      },
+      "elevated": {
+        "role": "neutral",
+        "displayName": "Raised Surface",
+        "canonical": "#181e27",
+        "tonalRamp": ["#0b0e12", "#181e27", "#28323e", "#3c4857", "#596676", "#7d8997", "#b6bdc6", "#f0f2f5"]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Result Text",
+        "canonical": "#e7e9ee",
+        "tonalRamp": ["#20232a", "#3c4049", "#5a5f6a", "#7d828d", "#a1a6b0", "#c2c6ce", "#e7e9ee", "#f7f8fa"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Supporting Text",
+        "canonical": "#9299a6",
+        "tonalRamp": ["#171a20", "#2c3038", "#444952", "#5f6570", "#7a818d", "#9299a6", "#c2c7cf", "#eef0f3"]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Ledger Border",
+        "canonical": "#3b4350",
+        "tonalRamp": ["#11151a", "#20262e", "#3b4350", "#566171", "#748091", "#98a2af", "#c5cad1", "#f0f2f4"]
+      },
+      "action": {
+        "role": "primary",
+        "displayName": "Action Green",
+        "canonical": "#34d399",
+        "tonalRamp": ["#022c22", "#064e3b", "#047857", "#059669", "#10b981", "#34d399", "#6ee7b7", "#d1fae5"]
+      },
+      "evidence": {
+        "role": "secondary",
+        "displayName": "Evidence Sky",
+        "canonical": "#38bdf8",
+        "tonalRamp": ["#082f49", "#0c4a6e", "#0369a1", "#0284c7", "#0ea5e9", "#38bdf8", "#7dd3fc", "#e0f2fe"]
+      },
+      "caution": {
+        "role": "tertiary",
+        "displayName": "Caution Amber",
+        "canonical": "#fbbf24",
+        "tonalRamp": ["#451a03", "#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fbbf24", "#fef3c7"]
+      },
+      "cost": {
+        "role": "tertiary",
+        "displayName": "Cost Rose",
+        "canonical": "#fb7185",
+        "tonalRamp": ["#4c0519", "#881337", "#9f1239", "#be123c", "#e11d48", "#f43f5e", "#fb7185", "#ffe4e6"]
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Page and report conclusions." },
-      "body": { "displayName": "Body", "purpose": "Actions, explanations, tables, and evidence." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "The homepage’s single product statement."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page conclusions and major report titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Guidance, explanations, and longer evidence descriptions."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Compact metadata, stat names, and status context."
+      }
     },
-    "shadows": [],
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.45)",
+        "purpose": "Dialogs and temporary layers only."
+      }
+    ],
     "motion": [
-      { "name": "state", "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Hover, focus, and status transitions." }
+      {
+        "name": "state",
+        "value": "150ms cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Hover, focus, and press feedback; transforms are removed for reduced motion."
+      }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
       { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" }
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
     ]
   },
   "components": [
-    { "name": "Button", "path": "components/ui/button.tsx", "purpose": "Primary, secondary, and quiet actions" },
-    { "name": "Card", "path": "components/ui/card.tsx", "purpose": "One report task or evidence group" },
-    { "name": "Badge", "path": "components/ui/badge.tsx", "purpose": "Text-labelled state" },
-    { "name": "Dialog", "path": "components/ui/dialog.tsx", "purpose": "Exact-match replay contribution" },
-    { "name": "Tabs", "path": "components/ui/tabs.tsx", "purpose": "Match statistic domains" },
-    { "name": "Table", "path": "components/ui/table.tsx", "purpose": "Dense scoreboard data" },
-    { "name": "Progress", "path": "components/ui/progress.tsx", "purpose": "Upload and metric context" }
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single dominant action in a task panel.",
+      "html": "<button class=\"ds-btn-primary\">Find player</button>",
+      "css": ".ds-btn-primary { min-height: 44px; border: 1px solid transparent; border-radius: 10px; padding: 0 24px; background: var(--primary, #34d399); color: var(--primary-foreground, #07120e); font: 500 14px/1 Geist, ui-sans-serif, system-ui, sans-serif; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms, border-color 150ms, box-shadow 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary, #34d399) 80%, transparent); } .ds-btn-primary:active { transform: scale(0.96); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring, #38bdf8); outline-offset: 2px; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, #38bdf8) 50%, transparent); } .ds-btn-primary:disabled { cursor: not-allowed; opacity: .5; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A safe alternative, contribution action, or account destination.",
+      "html": "<button class=\"ds-btn-secondary\">Add replay data</button>",
+      "css": ".ds-btn-secondary { min-height: 44px; border: 1px solid transparent; border-radius: 10px; padding: 0 16px; background: var(--secondary, #222a35); color: var(--secondary-foreground, #e7e9ee); font: 500 14px/1 Geist, ui-sans-serif, system-ui, sans-serif; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms, border-color 150ms, box-shadow 150ms; } .ds-btn-secondary:hover { background: color-mix(in oklch, var(--secondary, #222a35), var(--foreground, #e7e9ee) 5%); } .ds-btn-secondary:active { transform: scale(0.96); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ring, #38bdf8); outline-offset: 2px; } .ds-btn-secondary:disabled { cursor: not-allowed; opacity: .5; }"
+    },
+    {
+      "name": "Riot ID Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A persistently labelled 48px field for player identity and forms.",
+      "html": "<label class=\"ds-field\"><span>RIOT ID</span><input placeholder=\"Name#Tag\" /></label>",
+      "css": ".ds-field { display: grid; gap: 6px; color: var(--muted-foreground, #9299a6); font: 600 12px/1.25 Geist, ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; } .ds-field input { min-height: 48px; border: 1px solid var(--input, #3b4350); border-radius: 10px; padding: 4px 16px; background: rgba(0, 0, 0, .25); color: var(--foreground, #e7e9ee); font: 400 16px/1.5 Geist, ui-sans-serif, system-ui, sans-serif; outline: none; transition: border-color 150ms, box-shadow 150ms; } .ds-field input::placeholder { color: var(--muted-foreground, #9299a6); opacity: 1; } .ds-field input:focus-visible { border-color: var(--ring, #38bdf8); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring, #38bdf8) 50%, transparent); } .ds-field input:disabled { cursor: not-allowed; opacity: .5; }"
+    },
+    {
+      "name": "Task Panel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "One solid surface that groups one report, search, or contribution task.",
+      "html": "<section class=\"ds-task-panel\"><h3>Upload replays</h3><p>Choose individual replay files or select a folder.</p></section>",
+      "css": ".ds-task-panel { border-radius: 12px; padding: 24px; background: var(--card, #12171f); color: var(--card-foreground, #e7e9ee); box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground, #e7e9ee) 10%, transparent); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-task-panel h3 { margin: 0; font-size: 18px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; } .ds-task-panel p { max-width: 65ch; margin: 8px 0 0; color: var(--muted-foreground, #9299a6); font-size: 14px; line-height: 1.5; } .ds-task-panel:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ring, #38bdf8) 45%, transparent); }"
+    },
+    {
+      "name": "Evidence Badge",
+      "kind": "chip",
+      "description": "A compact text-labelled state; color never acts alone.",
+      "html": "<span class=\"ds-evidence-badge\"><svg aria-hidden=\"true\" viewBox=\"0 0 8 8\"><circle cx=\"4\" cy=\"4\" r=\"3\" /></svg>API verified</span>",
+      "css": ".ds-evidence-badge { display: inline-flex; height: 20px; align-items: center; gap: 4px; border: 1px solid rgba(56, 189, 248, .28); border-radius: 999px; padding: 2px 8px; background: rgba(56, 189, 248, .08); color: #7dd3fc; font: 500 12px/1 Geist, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; transition: background-color 150ms, border-color 150ms, color 150ms; } .ds-evidence-badge svg { width: 8px; height: 8px; fill: currentColor; } .ds-evidence-badge:focus-visible { outline: 2px solid var(--ring, #38bdf8); outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Navigation",
+      "kind": "nav",
+      "description": "Carried identity and 44px text-labelled destinations with a restrained selected state.",
+      "html": "<nav class=\"ds-nav\"><strong><span>C</span>CARRIED <small>BETA</small></strong><a class=\"active\" href=\"#\">Search</a><a href=\"#\">Contribute</a><a href=\"#\">Log in</a></nav>",
+      "css": ".ds-nav { display: flex; min-height: 56px; align-items: center; gap: 4px; border-bottom: 1px solid rgba(255, 255, 255, .08); color: var(--foreground, #e7e9ee); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-nav strong { display: flex; align-items: center; margin-right: auto; font-size: 14px; font-weight: 900; letter-spacing: -.02em; } .ds-nav strong > span { display: grid; width: 28px; height: 28px; margin-right: 8px; place-items: center; border-radius: 10px; background: var(--primary, #34d399); color: var(--primary-foreground, #07120e); font-size: 12px; } .ds-nav small { margin-left: 6px; color: var(--muted-foreground, #9299a6); font-size: 10px; letter-spacing: .1em; } .ds-nav a { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; border-radius: 10px; padding: 0 12px; color: var(--muted-foreground, #9299a6); font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color 150ms, color 150ms; } .ds-nav a:hover, .ds-nav a.active { background: var(--muted, #202731); color: var(--foreground, #e7e9ee); } .ds-nav a:focus-visible { outline: 2px solid var(--ring, #38bdf8); outline-offset: 2px; }"
+    },
+    {
+      "name": "Evidence Ledger Row",
+      "kind": "custom",
+      "description": "A repeatable report row that keeps the domain, fact, limitation, and source status together.",
+      "html": "<div class=\"ds-ledger-row\"><div class=\"ds-ledger-domain\"><svg aria-hidden=\"true\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"m8 12 2.5 2.5L16 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>Combat</div><div class=\"ds-ledger-copy\"><strong>7 / 17 / 3 · −64.8 DD/R</strong><span>Kills, deaths, assists, damage delta, ACS, and KAST from the Riot Match API.</span></div><div class=\"ds-ledger-status\">Verified</div></div>",
+      "css": ".ds-ledger-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 136px; gap: 16px; align-items: center; min-height: 72px; border-bottom: 1px solid color-mix(in srgb, var(--border, #3b4350) 40%, transparent); padding: 16px; background: var(--card, #12171f); color: var(--foreground, #e7e9ee); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-ledger-domain, .ds-ledger-status { display: flex; align-items: center; gap: 8px; color: #6ee7b7; font-size: 14px; font-weight: 600; } .ds-ledger-domain svg { width: 18px; height: 18px; } .ds-ledger-copy { display: grid; gap: 4px; min-width: 0; } .ds-ledger-copy strong { font-size: 14px; line-height: 1.4; } .ds-ledger-copy span { color: var(--muted-foreground, #9299a6); font-size: 12px; line-height: 1.5; } .ds-ledger-status { justify-content: flex-end; font-size: 12px; } .ds-ledger-row:hover { background: color-mix(in srgb, var(--ring, #38bdf8) 5%, var(--card, #12171f)); } @media (max-width: 639px) { .ds-ledger-row { grid-template-columns: minmax(0, 1fr) auto; } .ds-ledger-copy { grid-column: 1 / -1; } }"
+    },
+    {
+      "name": "Replay Picker",
+      "kind": "custom",
+      "description": "Two equivalent evidence-sky selectors followed by one action-green upload control.",
+      "html": "<section class=\"ds-replay-picker\"><h3>Upload replays</h3><p>Choose individual .vrf files or select a folder.</p><div><button>Choose replay files</button><button>Choose a folder</button></div><button class=\"ds-upload\">Upload selected replays</button></section>",
+      "css": ".ds-replay-picker { display: grid; gap: 16px; border: 1px solid color-mix(in srgb, var(--border, #3b4350) 55%, transparent); border-radius: 12px; padding: 24px; background: var(--card, #12171f); color: var(--foreground, #e7e9ee); font-family: Geist, ui-sans-serif, system-ui, sans-serif; } .ds-replay-picker h3 { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 600; letter-spacing: -.01em; } .ds-replay-picker p { margin: -8px 0 0; color: var(--muted-foreground, #9299a6); font-size: 14px; line-height: 1.5; } .ds-replay-picker > div { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .ds-replay-picker button { min-height: 88px; border: 1px dashed color-mix(in srgb, var(--ring, #38bdf8) 55%, transparent); border-radius: 10px; padding: 16px; background: rgba(56, 189, 248, .04); color: var(--foreground, #e7e9ee); font: 600 14px/1.4 Geist, ui-sans-serif, system-ui, sans-serif; transition: background-color 150ms, border-color 150ms, transform 150ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-replay-picker button:hover { border-color: var(--ring, #38bdf8); background: rgba(56, 189, 248, .08); } .ds-replay-picker button:focus-visible { outline: 2px solid var(--ring, #38bdf8); outline-offset: 2px; } .ds-replay-picker button:active { transform: scale(.98); } .ds-replay-picker .ds-upload { justify-self: end; min-height: 44px; border-style: solid; border-color: transparent; padding: 0 24px; background: var(--primary, #34d399); color: var(--primary-foreground, #07120e); } @media (max-width: 639px) { .ds-replay-picker > div { grid-template-columns: 1fr; } .ds-replay-picker .ds-upload { justify-self: stretch; } }"
+    }
   ],
   "narrative": {
-    "northStar": "Dark match debrief",
-    "overview": "A dark, compact evidence surface that distinguishes results, supporting context, and explicit uncertainty.",
-    "keyCharacteristics": ["Dark field with solid report surfaces", "One type family", "Text-labelled semantic color", "Rows and tables for repeated data", "Stats-first match hierarchy"],
-    "rules": ["Match reports may expand to 90rem", "Replay is secondary provenance", "Unknown agent identifiers render as Unknown agent"],
-    "dos": ["Keep trusted match data authoritative", "Use timelines for sequences", "Show every operational state"],
-    "donts": ["Expose internal agent codenames", "Confuse ingestion with analysis", "Build nested card grids"]
+    "northStar": "The Tactical Ledger",
+    "overview": "Carried feels like a calm analyst has organized a complicated match into a trustworthy debrief. The interface is dark, compact, and evidence-led: conclusions are visible quickly, but every conclusion sits near its source, coverage, or limitation. It should help players decide what to inspect and improve without sounding judgmental or pretending that unfinished analysis is available.\n\nThe brand lives in disciplined hierarchy rather than decoration. Solid report surfaces, precise alignment, tabular numbers, and restrained semantic color make dense match information approachable. Replay contribution supports the product by expanding evidence; it never becomes a separate visual world or displaces the player-improvement destination.",
+    "keyCharacteristics": [
+      "Dark tactical field with solid, low-glare report surfaces.",
+      "Calm coaching voice: precise evidence followed by a useful next action.",
+      "One Geist family, with regular display type for the home statement and heavy report headings for conclusions.",
+      "Semantic color is sparse, text-labelled, and tied to evidence or state.",
+      "Repeated data uses rows, ledgers, and timelines; cards group tasks instead of scaffolding every item."
+    ],
+    "rules": [
+      {
+        "name": "The Evidence Has a Label Rule",
+        "body": "Color never carries status alone; every signal has text or an accessible name.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rare Accent Rule",
+        "body": "Green and sky guide action and evidence. They do not tint whole sections merely to add visual interest.",
+        "section": "colors"
+      },
+      {
+        "name": "The Compact Contrast Rule",
+        "body": "Text at 12–14px must use a named foreground token with sufficient contrast; arbitrary white opacity below 55% is not a text style.",
+        "section": "typography"
+      },
+      {
+        "name": "The Result Before Provenance Rule",
+        "body": "Players see what happened and what to do next before implementation details, coverage matrices, or roadmap disclosures.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Edge Rule",
+        "body": "A surface uses either its tonal boundary or one subtle border. Nested rings, borders, and shadows are not stacked to simulate importance.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use Carried consistently in navigation, metadata, account surfaces, and reports.",
+      "Do keep Henrik-backed facts authoritative until a replay domain is approved.",
+      "Do pair conclusions with source, coverage, eligibility, or a plain-language limitation.",
+      "Do make loading, empty, failure, quarantine, locked, and successful states useful and recoverable.",
+      "Do use rows, timelines, and ledgers for repeated evidence."
+    ],
+    "donts": [
+      "Don't call the product Coachless or borrow xPetu’s Coachless identity; it is a separate League of Legends product.",
+      "Don't present parser acceptance, retained files, or roadmap items as completed analysis.",
+      "Don't publish heuristic coaching, win-probability, accuracy, or throughput claims without approved evidence.",
+      "Don't use gradient text, emoji icons, decorative glass blur, nested card grids, or internal agent codenames.",
+      "Don't let compact copy fall below the documented contrast floor."
+    ]
   }
 }

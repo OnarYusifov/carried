@@ -8,11 +8,11 @@ web
 
 ## Users
 
-The working-title beta serves individual VALORANT players who want to understand the decisions and mechanics inside each Competitive or Premier match, not only their aggregate rank history. Any visitor may contribute `.vrf` files; public contributor accounts track ownership, levels, and beta rewards, while reviewer and administrative tooling remains invite-only.
+Carried serves individual VALORANT players who want to understand the decisions and mechanics inside each Competitive or Premier match, not only their aggregate rank history. Any visitor may contribute `.vrf` files; public contributor accounts track ownership, levels, and beta rewards, while reviewer and administrative tooling remains invite-only.
 
 ## Product Purpose
 
-The product turns match history and replay telemetry into trustworthy, evidence-linked match analysis. The near-term goal is to calculate and validate every useful statistic at the individual-match level before compiling averages. The long-term goal is a coachless VALORANT product that can identify mistakes and explain how observable player actions affected the probability of winning a round and the match.
+Carried turns match history and replay telemetry into trustworthy, evidence-linked match analysis. The near-term goal is to calculate and validate every useful statistic at the individual-match level before compiling averages. The long-term goal is an independent improvement product that can identify mistakes and explain how observable player actions affected the probability of winning a round and the match.
 
 Success means players can find a match, see which factual domains are complete, inspect the evidence behind a value, and understand what the data cannot yet prove. Coaching conclusions and win-probability analysis only ship after the underlying match facts and validation matrix are complete.
 
@@ -67,7 +67,7 @@ The overview radar will use stable, readable dimensions: **Firepower**, Aim, Mov
 
 ## Brand Commitments
 
-No final product name has been chosen. `carried.trayb.az`, repository identifiers, queue names, and legacy “carried / got carried” match labels are temporary implementation or feature vocabulary, not a commitment to a `carried.gg` brand. The visible shell uses the descriptive working label “VALORANT Reports beta” until naming is decided.
+The product name is **Carried**. Public navigation, metadata, account surfaces, contribution flows, and reports use that name consistently. The “carried / got carried / costed / neutral” vocabulary is a distinctive match verdict inside Carried, but the verdict remains secondary to the evidence and improvement guidance around it. Repository identifiers, queue names, and the current `carried.trayb.az` hostname are implementation details rather than brand guidance.
 
 The existing dark application and current match-history experience remain the incumbent product world while replay analysis is introduced gradually.
 

@@ -4,7 +4,7 @@ import AuthForm from "@/components/AuthForm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = {
-  title: "Register · VALORANT reports beta",
+  title: "Create an account",
   description: "Create a contributor account to track retained VALORANT replays and beta rewards.",
 };
 

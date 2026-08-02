@@ -8,6 +8,13 @@ import ProfileResults from "@/components/ProfileResults";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 
 type Props = {
@@ -171,19 +178,26 @@ export default function ProfileAnalysis({
         </Card>
       )}
 
-      {confirmRefresh && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4" role="presentation" onMouseDown={() => setConfirmRefresh(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="refresh-title" className="w-full max-w-md border border-border bg-card p-6 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
-            <p className="text-xs font-semibold tracking-[0.16em] text-amber-200 uppercase">Refresh saved profile</p>
-            <h2 id="refresh-title" className="mt-2 text-2xl font-semibold">Re-analyze {riot}?</h2>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">This places a new scan in the server queue and may take a while. Your current saved profile remains visible until the replacement is complete.</p>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button variant="ghost" onClick={() => setConfirmRefresh(false)}>Keep current scan</Button>
-              <Button onClick={() => void enqueue()} disabled={starting}><RefreshCw /> {starting ? "Joining queue…" : "Re-analyze"}</Button>
-            </div>
+      <Dialog open={confirmRefresh} onOpenChange={setConfirmRefresh}>
+        <DialogContent className="max-w-md" aria-busy={starting}>
+          <DialogHeader>
+            <DialogTitle className="pr-10 text-2xl">Re-analyze {riot}?</DialogTitle>
+            <DialogDescription>
+              This places a new scan in the server queue and may take a while. Your current saved profile remains visible until the replacement is complete.
+            </DialogDescription>
+          </DialogHeader>
+          {error && (
+            <Alert variant="destructive">
+              <AlertTitle>Could not join the scan queue</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button variant="ghost" className="w-full sm:w-auto" onClick={() => setConfirmRefresh(false)}>Keep current scan</Button>
+            <Button className="w-full sm:w-auto" onClick={() => void enqueue()} disabled={starting}><RefreshCw /> {starting ? "Joining queue…" : "Re-analyze"}</Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

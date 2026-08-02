@@ -13,9 +13,12 @@ const geist = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "VALORANT player reports beta",
+  title: {
+    default: "Carried · VALORANT improvement reports",
+    template: "%s · Carried",
+  },
   description:
-    "Search public VALORANT match history, inspect match-level performance, and contribute replay files for future detailed analysis.",
+    "Review trusted VALORANT match evidence, understand your performance, and contribute replay files for deeper future analysis.",
 };
 
 export default async function RootLayout({
