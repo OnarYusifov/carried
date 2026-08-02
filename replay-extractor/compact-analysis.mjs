@@ -46,9 +46,9 @@ export async function compactReplayExport(outputDirectory, options = {}) {
   await Promise.all([access(manifestPath), access(eventsPath), access(movementPath)]);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const movement = await movementIndex(movementPath);
-  const actorRows = new Map();
   const playerStateUpdates = new Map();
   const matchIds = new Set();
+  const shots = [];
   let eventCount = 0;
   let shotCount = 0;
 
@@ -60,25 +60,13 @@ export async function compactReplayExport(outputDirectory, options = {}) {
     }
     if (event?.type !== "valorant_shot_received") continue;
     shotCount++;
-    const actorId = netGuid(event.actor_net_guid ?? event.object_net_guid);
-    if (!actorId) continue;
-    const actor = actorRow(actorRows, actorId);
-    actor.shots++;
-    const eventTimeMs = Number(event.time_ms || 0);
-    const sample = lastAtOrBefore(movement.byActor.get(actorId) || [], eventTimeMs);
-    if (sample && eventTimeMs - sample.timeMs <= 500 && Number.isFinite(sample.speed)) {
-      actor.movementEligibleShots++;
-      if (sample.speed <= stoppedVelocityThreshold) actor.stoppedShots++;
-      if (actor.shotEvidence.length < 500) {
-        actor.shotEvidence.push({
-          timeMs: eventTimeMs,
-          speed: round(sample.speed, 2),
-          stoppedUnderProxyThreshold: sample.speed <= stoppedVelocityThreshold,
-          weapon: event.shot?.equippable?.name || null,
-          fireMode: event.shot?.fire_mode || null,
-        });
-      }
-    }
+    shots.push({
+      timeMs: Number(event.time_ms || 0),
+      playerStateId: netGuid(event.shot?.firing_player_state ?? event.firing_player_state),
+      actorId: netGuid(event.actor_net_guid ?? event.object_net_guid),
+      weapon: event.shot?.equippable?.name || null,
+      fireMode: event.shot?.fire_mode || null,
+    });
   }
 
   if (matchIds.size === 0) {
@@ -96,9 +84,32 @@ export async function compactReplayExport(outputDirectory, options = {}) {
   }
 
   const matchId = [...matchIds][0];
-  const characterToSubject = playerCharacterSubjects(playerStateUpdates);
-  for (const actorId of movement.byActor.keys()) actorRow(actorRows, actorId);
-  const subjects = mergeActorsBySubject(actorRows, movement.byActor, characterToSubject);
+  const identity = playerSubjectMappings(playerStateUpdates);
+  const movementBySubject = subjectMovement(movement.byCharacter, identity.characterToSubject);
+  const subjects = subjectRows(identity.subjects, movementBySubject, identity.characterToSubject);
+  for (const shot of shots) {
+    const resolvedSubject = identity.playerStateToSubject.get(shot.playerStateId)
+      || identity.characterToSubject.get(shot.actorId)
+      || null;
+    const key = resolvedSubject || `actor:${shot.playerStateId || shot.actorId || "unknown"}`;
+    const actor = ensureSubjectRow(subjects, key, Boolean(resolvedSubject));
+    if (shot.playerStateId) actor.actorIds.add(shot.playerStateId);
+    if (shot.actorId) actor.actorIds.add(shot.actorId);
+    actor.shots++;
+    const sample = lastAtOrBefore(movementBySubject.get(resolvedSubject) || [], shot.timeMs);
+    if (!sample || shot.timeMs - sample.timeMs > 500 || !Number.isFinite(sample.speed)) continue;
+    actor.movementEligibleShots++;
+    if (sample.speed <= stoppedVelocityThreshold) actor.stoppedShots++;
+    if (actor.shotEvidence.length < 500) {
+      actor.shotEvidence.push({
+        timeMs: shot.timeMs,
+        speed: round(sample.speed, 2),
+        stoppedUnderProxyThreshold: sample.speed <= stoppedVelocityThreshold,
+        weapon: shot.weapon,
+        fireMode: shot.fireMode,
+      });
+    }
+  }
   const players = [...subjects.values()].map((actor, index) => ({
     subject: actor.subject,
     agentDisplayName: null,
@@ -207,65 +218,67 @@ function collectIdentityEvent(event, playerStateUpdates, matchIds) {
   playerStateUpdates.set(playerStateId, { ...existing, ...payload });
 }
 
-function playerCharacterSubjects(playerStateUpdates) {
-  const result = new Map();
-  for (const state of playerStateUpdates.values()) {
-    const subject = uuid(state.subject);
+function playerSubjectMappings(playerStateUpdates) {
+  const playerStateToSubject = new Map();
+  const characterToSubject = new Map();
+  const subjects = new Set();
+  for (const [playerStateId, state] of playerStateUpdates) {
+    const subject = uuid(state.Subject ?? state.subject);
     if (!subject) continue;
-    for (const value of [state.spawned_character, state.possessed_character]) {
+    subjects.add(subject);
+    playerStateToSubject.set(playerStateId, subject);
+    for (const value of [
+      state.SpawnedCharacter, state.PossessedCharacter,
+      state.spawned_character, state.possessed_character,
+    ]) {
       const character = netGuid(value);
-      if (character) result.set(character, subject);
+      if (character) characterToSubject.set(character, subject);
     }
   }
+  return { playerStateToSubject, characterToSubject, subjects };
+}
+
+function subjectMovement(movementByCharacter, characterToSubject) {
+  const result = new Map();
+  for (const [characterId, samples] of movementByCharacter) {
+    const subject = characterToSubject.get(characterId);
+    if (!subject) continue;
+    const combined = result.get(subject) || [];
+    for (const sample of samples) combined.push(sample);
+    result.set(subject, combined);
+  }
+  for (const samples of result.values()) samples.sort((left, right) => left.timeMs - right.timeMs);
   return result;
 }
 
-function mergeActorsBySubject(actorRows, movementByActor, characterToSubject) {
+function subjectRows(resolvedSubjects, movementBySubject, characterToSubject) {
   const subjects = new Map();
-  for (const actor of actorRows.values()) {
-    const resolvedSubject = characterToSubject.get(actor.id) || null;
-    const key = resolvedSubject || `actor:${actor.id}`;
-    const row = subjects.get(key) || {
-      subject: key,
-      identityResolved: Boolean(resolvedSubject),
-      actorIds: new Set(),
-      movementSamples: 0,
-      shots: 0,
-      movementEligibleShots: 0,
-      stoppedShots: 0,
-      shotEvidence: [],
-    };
-    row.actorIds.add(actor.id);
-    row.movementSamples += movementByActor.get(actor.id)?.length || 0;
-    row.shots += actor.shots;
-    row.movementEligibleShots += actor.movementEligibleShots;
-    row.stoppedShots += actor.stoppedShots;
-    row.shotEvidence.push(...actor.shotEvidence.slice(0, Math.max(0, 500 - row.shotEvidence.length)));
-    subjects.set(key, row);
-  }
+  for (const subject of resolvedSubjects) ensureSubjectRow(subjects, subject, true);
+  for (const [characterId, subject] of characterToSubject) ensureSubjectRow(subjects, subject, true).actorIds.add(characterId);
+  for (const [subject, samples] of movementBySubject) ensureSubjectRow(subjects, subject, true).movementSamples = samples.length;
   return subjects;
 }
 
 async function movementIndex(path) {
-  const byActor = new Map();
+  const byCharacter = new Map();
   let count = 0;
   for await (const event of ndjson(path)) {
     count++;
-    const actorId = netGuid(event.actor_net_guid ?? event.object_net_guid);
-    if (!actorId) continue;
+    const characterId = netGuid(event.shooter_character_net_guid ?? event.actor_net_guid ?? event.object_net_guid);
+    if (!characterId) continue;
     const position = event.position && typeof event.position === "object" ? event.position : null;
     const velocity = event.velocity && typeof event.velocity === "object" ? event.velocity : null;
     const timeMs = Number(event.time_ms || 0);
-    const samples = byActor.get(actorId) || [];
+    const samples = byCharacter.get(characterId) || [];
     const previous = samples[samples.length - 1];
     let speed = vectorMagnitude(velocity);
     if (!Number.isFinite(speed) && previous && position && timeMs > previous.timeMs) {
       speed = distance(position, previous.position) / ((timeMs - previous.timeMs) / 1000);
     }
     samples.push({ timeMs, position, speed });
-    byActor.set(actorId, samples);
+    byCharacter.set(characterId, samples);
   }
-  return { byActor, count };
+  return { byCharacter, count };
 }
 
 async function* ndjson(path) {
@@ -277,13 +290,33 @@ async function* ndjson(path) {
 }
 
 function lastAtOrBefore(samples, timeMs) {
-  for (let index = samples.length - 1; index >= 0; index--) if (samples[index].timeMs <= timeMs) return samples[index];
-  return null;
+  let low = 0;
+  let high = samples.length - 1;
+  let match = null;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (samples[middle].timeMs <= timeMs) {
+      match = samples[middle];
+      low = middle + 1;
+    } else high = middle - 1;
+  }
+  return match;
 }
 
-function actorRow(actors, id) {
-  if (!actors.has(id)) actors.set(id, { id, shots: 0, movementEligibleShots: 0, stoppedShots: 0, shotEvidence: [] });
-  return actors.get(id);
+function ensureSubjectRow(subjects, subject, identityResolved) {
+  if (!subjects.has(subject)) {
+    subjects.set(subject, {
+      subject,
+      identityResolved,
+      actorIds: new Set(),
+      movementSamples: 0,
+      shots: 0,
+      movementEligibleShots: 0,
+      stoppedShots: 0,
+      shotEvidence: [],
+    });
+  }
+  return subjects.get(subject);
 }
 
 function metric(metricId, status, value, sampleSize, coverage, reasonCode, reason, numerator, denominator) {
