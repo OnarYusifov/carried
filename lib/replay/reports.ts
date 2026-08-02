@@ -31,7 +31,7 @@ export async function publicReport(matchIdInput: string): Promise<Record<string,
        FROM replay_player_identities WHERE report_id = $1`,
       [report.id],
     ),
-    approvedDomains(),
+    publicDomains(),
   ]);
   return redactReport(report, identities.rows, releases);
 }
@@ -40,7 +40,7 @@ export async function publicRound(matchIdInput: string, roundInput: string): Pro
   const matchId = z.string().uuid().parse(matchIdInput);
   const roundNumber = z.coerce.number().int().min(0).max(127).parse(roundInput);
   const report = await reportRow(matchId);
-  const releases = await approvedDomains();
+  const releases = await publicDomains();
   const definitionsById = new Map(metricRegistry.map((definition) => [definition.id, definition]));
   const [metrics, evidence] = await Promise.all([
     query<{
@@ -124,9 +124,9 @@ async function reportRow(matchId: string): Promise<ReportRow> {
   return report;
 }
 
-async function approvedDomains(): Promise<Set<string>> {
+async function publicDomains(): Promise<Set<string>> {
   const result = await query<{ domain: string }>(
-    "SELECT DISTINCT domain FROM replay_domain_releases WHERE state = 'approved'",
+    "SELECT DISTINCT domain FROM replay_domain_releases WHERE state IN ('beta', 'approved')",
   );
   return new Set(result.rows.map((row) => row.domain));
 }

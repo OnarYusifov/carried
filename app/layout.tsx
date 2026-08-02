@@ -25,7 +25,7 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const user = await currentUser();
-  const initialUser = user ? { id: user.id, handle: user.handle } : null;
+  const initialUser = user ? { id: user.id, handle: user.handle, role: user.role } : null;
   return (
     <html lang="en" className={`${geist.variable} h-full`} suppressHydrationWarning>
       <body

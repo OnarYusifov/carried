@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node intake-worker.mjs",
+    "start:analysis": "node analysis-worker.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

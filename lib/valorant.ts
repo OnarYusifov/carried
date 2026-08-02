@@ -1159,6 +1159,7 @@ export async function getMatchDetail(id: string, riot: string, region?: string, 
     const s = p.stats;
     const metrics = playerMetrics(data, p, rounds);
     return {
+      puuid: p.puuid,
       name: p.name, tag: p.tag, team: p.team,
       side: p.team === myTeam ? "Ally" : "Enemy",
       is_me: p.puuid === puuid,
@@ -1173,6 +1174,19 @@ export async function getMatchDetail(id: string, riot: string, region?: string, 
   const ordered = players
     .map(toPlayer)
     .sort((a, b) => (a.side === b.side ? b.acs - a.acs : a.side === "Ally" ? -1 : 1));
+  const roundSummaries = Array.from({ length: rounds }, (_, index) => ({
+    number: index + 1,
+    kills: (Array.isArray(data.kills) ? data.kills : [])
+      .filter((kill: any) => Number(kill.round || 0) === index)
+      .sort((a: any, b: any) => Number(a.kill_time_in_round || 0) - Number(b.kill_time_in_round || 0))
+      .map((kill: any) => ({
+        timeMs: Number(kill.kill_time_in_round || 0),
+        killer: String(kill.killer_display_name || "Unknown"),
+        victim: String(kill.victim_display_name || "Unknown"),
+        killerTeam: String(kill.killer_team || ""),
+        victimTeam: String(kill.victim_team || ""),
+      })),
+  }));
 
   return {
     id: md.matchid, map: md.map || "", mode: md.mode || "Competitive",
@@ -1181,6 +1195,7 @@ export async function getMatchDetail(id: string, riot: string, region?: string, 
     red_rounds: redR, blue_rounds: blueR,
     players: ordered, me: me ? toPlayer(me) : null,
     performance,
+    round_summaries: roundSummaries,
   };
 }
 

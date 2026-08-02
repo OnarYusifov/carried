@@ -180,6 +180,7 @@ export interface EloPoint {
 }
 
 export interface MatchPlayer {
+  puuid?: string;
   name: string;
   tag: string;
   team: string;
@@ -199,6 +200,19 @@ export interface MatchPlayer {
   party_label: string;
 }
 
+export interface MatchKillEvent {
+  timeMs: number;
+  killer: string;
+  victim: string;
+  killerTeam: string;
+  victimTeam: string;
+}
+
+export interface MatchRoundSummary {
+  number: number;
+  kills: MatchKillEvent[];
+}
+
 export interface MatchDetail {
   id: string;
   map: string;
@@ -214,6 +228,7 @@ export interface MatchDetail {
   players: MatchPlayer[];
   me: MatchPlayer | null;
   performance: PerformanceDebug | null;
+  round_summaries: MatchRoundSummary[];
 }
 
 export type ProgressEvent =

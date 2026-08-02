@@ -2,7 +2,7 @@
 
 > **North star:** build a VALORANT-native, coachless replay analyst. Reconstruct every round from the replay, measure how each observable event changes the probability of winning the round and match, identify costly decisions, and link every coaching claim to the exact moment that supports it.
 >
-> **Development order is non-negotiable, and only one point may be active at a time:**
+> **Beta posture:** build the complete product surface early, populate every slot that has trustworthy evidence, and label everything else `proxy` or `unavailable`. Human review improves accuracy after the breadth-first beta is usable.
 >
 > 1. Dig the dirt and make space: build durable intake, raw retention, provenance, version boundaries, job states, quarantine, and deployment foundations.
 > 2. Fill the spaces with everything available from each replay, preserving source evidence and explicit missingness.
@@ -11,7 +11,7 @@
 > 5. Use only approved facts and calculations to create sustainable analysis systems; match analysis precedes averages.
 > 6. Only after those gates pass, develop VALORANT-native WPA and evidence-linked coaching inspired by xPeke/xPetu-style teaching and Coachless—not before.
 >
-> Moving to the next point requires an explicit review of the current point and user approval. As of 2026-08-01, only point 1 is active.
+The public match report, persistent upload progress, Riot-ID enrichment, registered metric catalog, 2D viewer shell, and reviewer lab may therefore ship before every decoder is complete. A visible slot is not a claim that its underlying metric is ready.
 
 This document is the implementation contract for that product. It incorporates the publicly documented feature families of Leetify and SCOPE.GG as of 2026-08-01, but it does not copy their formulas, grades, language, or UI. CS2 concepts are translated into VALORANT-native definitions, especially for agents, abilities, ultimates, movement, economy, visibility, spike play, and round impact.
 

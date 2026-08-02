@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import {
@@ -22,6 +23,13 @@ import {
 import AppHeader from "@/components/AppHeader";
 import { useAuthState } from "@/components/AuthStateProvider";
 import { MatchReplayDialog } from "@/components/ReplayContribution";
+import {
+  REPLAY_TABS,
+  ReplayMetricView,
+  RoundEvidenceRail,
+  RoundEvidenceView,
+  type ReplayTabKey,
+} from "@/components/replay/MatchEvidenceViews";
 import ScanLoader from "@/components/ScanLoader";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -39,14 +47,16 @@ import { BUCKET_BY_KEY } from "@/lib/colors";
 import { cn } from "@/lib/utils";
 import type { MatchDetail, MatchPlayer } from "@/lib/types";
 
-const domains = ["Overview", "Combat", "Aim", "Movement", "Economy", "Utility", "Duels", "Rounds"] as const;
-const coverageDomains = ["Combat", "Aim", "Movement", "Economy", "Utility", "Duels", "Rounds"] as const;
+const Replay2DViewer = dynamic(() => import("@/components/replay/Replay2DViewer"), {
+  loading: () => <Card><CardContent className="flex min-h-72 items-center justify-center text-sm text-muted-foreground">Loading replay viewer…</CardContent></Card>,
+});
+const coverageDomains = ["Combat", "Aim", "Movement", "Economy", "Utility", "Duels", "Rounds", "Map"] as const;
 const emptyCoverage: Coverage = { available: false, uploads: 0, routed: 0, processing: 0 };
 
-type Domain = (typeof domains)[number];
+type LegacyDomain = "Overview" | "Combat" | "Aim" | "Movement" | "Economy" | "Utility" | "Duels" | "Rounds";
 type Coverage = { available: boolean; uploads: number; routed: number; processing: number };
 type DomainRow = {
-  domain: Exclude<Domain, "Overview">;
+  domain: Exclude<LegacyDomain, "Overview">;
   icon: React.ReactNode;
   summary: string;
   detail: string;
@@ -69,11 +79,16 @@ function MatchInner() {
   const riot = search.get("riot") || "";
   const region = search.get("region") || "";
   const puuid = search.get("puuid") || "";
+  const tabParam = search.get("tab") || "overview";
+  const roundParam = Number(search.get("round") || 1);
+  const playerParam = search.get("player") || "";
   const [data, setData] = useState<MatchDetail | null>(null);
+  const [report, setReport] = useState<Record<string, unknown> | null>(null);
   const [coverage, setCoverage] = useState<Coverage>(emptyCoverage);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(0);
-  const [domain, setDomain] = useState<Domain>("Overview");
+  const [domain, setDomain] = useState<ReplayTabKey>(isReplayTab(tabParam) ? tabParam : "overview");
+  const [selectedRound, setSelectedRound] = useState(Number.isFinite(roundParam) && roundParam > 0 ? roundParam : 1);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
@@ -94,9 +109,10 @@ function MatchInner() {
 
     async function loadMatch() {
       try {
-        const [matchResponse, coverageResponse] = await Promise.all([
+        const [matchResponse, coverageResponse, reportResponse] = await Promise.all([
           fetch(`/api/match?${query.toString()}`, { signal: controller.signal }),
           fetch(`/api/replay-coverage/${id}`, { signal: controller.signal }).catch(() => null),
+          fetch(`/api/replay-reports/${id}`, { signal: controller.signal }).catch(() => null),
         ]);
         const match = await matchResponse.json() as MatchDetail & { error?: string };
         if (!matchResponse.ok || match.error) {
@@ -107,12 +123,16 @@ function MatchInner() {
         if (coverageResponse?.ok) {
           replayCoverage = await coverageResponse.json() as Coverage;
         }
+        const replayReport = reportResponse?.ok ? await reportResponse.json() as Record<string, unknown> : null;
 
         setData(match);
         setCoverage(replayCoverage ? { ...emptyCoverage, ...replayCoverage } : emptyCoverage);
+        setReport(replayReport);
+        const requestedIndex = match.players.findIndex((player, index) => player.puuid === playerParam || String(index) === playerParam);
         const meIndex = match.players.findIndex((player) => player.is_me);
-        setSelected(meIndex >= 0 ? meIndex : 0);
-        setDomain("Overview");
+        setSelected(requestedIndex >= 0 ? requestedIndex : meIndex >= 0 ? meIndex : 0);
+        setDomain(isReplayTab(tabParam) ? tabParam : "overview");
+        setSelectedRound(Math.min(match.rounds || 1, Number.isFinite(roundParam) && roundParam > 0 ? roundParam : 1));
       } catch (loadError) {
         if (controller.signal.aborted) return;
         setError(matchErrorMessage(loadError));
@@ -122,6 +142,29 @@ function MatchInner() {
     void loadMatch();
     return () => controller.abort();
   }, [params.id, puuid, region, retryKey, riot]);
+
+  function updateView(next: { tab?: ReplayTabKey; round?: number; player?: number }) {
+    const query = new URLSearchParams(search.toString());
+    if (next.tab) query.set("tab", next.tab);
+    if (next.round) query.set("round", String(next.round));
+    if (typeof next.player === "number" && data) query.set("player", data.players[next.player]?.puuid || String(next.player));
+    router.replace(`/match/${params.id}?${query.toString()}`, { scroll: false });
+  }
+
+  function chooseTab(tab: ReplayTabKey) {
+    setDomain(tab);
+    updateView({ tab });
+  }
+
+  function chooseRound(round: number) {
+    setSelectedRound(round);
+    updateView({ round });
+  }
+
+  function choosePlayer(index: number) {
+    setSelected(index);
+    updateView({ player: index });
+  }
 
   function goBack() {
     if (window.history.length > 1) router.back();
@@ -162,28 +205,34 @@ function MatchInner() {
 
       <nav aria-label="Match report view" className="-mt-px overflow-x-auto rounded-b-xl border border-border/40 bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex min-w-max px-2">
-          {domains.map((item) => (
+          {REPLAY_TABS.map((item) => (
             <button
-              key={item}
+              key={item.key}
               type="button"
               aria-controls="selected-player-ledger"
-              aria-pressed={domain === item}
-              onClick={() => setDomain(item)}
+              aria-pressed={domain === item.key}
+              onClick={() => chooseTab(item.key)}
               className={cn(
                 "relative min-h-11 px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground",
-                domain === item && "text-sky-300 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-sky-400",
+                domain === item.key && "text-sky-300 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-sky-400",
               )}
             >
-              {item}
+              {item.label}
             </button>
           ))}
         </div>
       </nav>
+      <RoundEvidenceRail data={data} selectedRound={selectedRound} onSelect={chooseRound} />
 
-      <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(31rem,.94fr)_minmax(39rem,1.06fr)]">
-        <PlayerLedger player={selectedPlayer} verdict={data.bucket} activeDomain={domain} coverage={coverage} />
-        <div className="space-y-4">
-          <Scoreboard data={data} selected={selected} onSelect={setSelected} />
+      <div className="mt-4 grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(31rem,.94fr)_minmax(39rem,1.06fr)]">
+        {domain === "overview" && <PlayerLedger player={selectedPlayer} verdict={data.bucket} activeDomain="Overview" coverage={coverage} />}
+        {domain === "rounds" && <RoundEvidenceView data={data} roundNumber={selectedRound} report={report} />}
+        {domain === "2d-replay" && <Replay2DViewer map={data.map} roundNumber={selectedRound} report={report} />}
+        {!["overview", "rounds", "2d-replay"].includes(domain) && (
+          <ReplayMetricView tab={domain as Exclude<ReplayTabKey, "overview" | "rounds" | "2d-replay">} player={selectedPlayer} report={report} coverage={coverage.available} />
+        )}
+        <div className="min-w-0 space-y-4">
+          <Scoreboard data={data} selected={selected} onSelect={choosePlayer} />
           <DataCoverage
             coverage={coverage}
             authenticated={authenticated}
@@ -276,7 +325,7 @@ function MatchHeader({ data, coverage, playerClaim }: { data: MatchDetail; cover
 function PlayerLedger({ player, verdict, activeDomain, coverage }: {
   player: MatchPlayer;
   verdict: MatchDetail["bucket"];
-  activeDomain: Domain;
+  activeDomain: LegacyDomain;
   coverage: Coverage;
 }) {
   if (!player) return null;
@@ -388,7 +437,7 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
   const [myRounds, opponentRounds] = scoreParts(data.score);
 
   return (
-    <section aria-labelledby="scoreboard-title" className="overflow-hidden rounded-xl border border-border/40 bg-card">
+    <section aria-labelledby="scoreboard-title" className="min-w-0 overflow-hidden rounded-xl border border-border/40 bg-card">
       <h2 id="scoreboard-title" className="sr-only">Scoreboard</h2>
       {(["Ally", "Enemy"] as const).map((side) => {
         const ally = side === "Ally";
@@ -572,4 +621,8 @@ function signedNumber(value: number) {
 function scoreParts(score: string): [string, string] {
   const [left = "0", right = "0"] = score.split(/\s*[:-]\s*/);
   return [left, right];
+}
+
+function isReplayTab(value: string): value is ReplayTabKey {
+  return REPLAY_TABS.some((item) => item.key === value);
 }

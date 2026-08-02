@@ -4,6 +4,7 @@ export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   const name = req.nextUrl.searchParams.get("name")?.trim().toLowerCase();
+  const kind = req.nextUrl.searchParams.get("kind") === "minimap" ? "minimap" : "splash";
   if (!name) return new Response("not found", { status: 404 });
   if (name === "summit") return Response.redirect(new URL("/maps/summit.png", req.url), 307);
 
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
     if (!response.ok) return new Response("not found", { status: 404 });
     const body = await response.json();
     const map = body?.data?.find((item: { displayName?: string }) => item.displayName?.toLowerCase() === name);
-    const image = map?.splash || map?.listViewIcon;
+    const image = kind === "minimap" ? map?.displayIcon : map?.splash || map?.listViewIcon;
     if (typeof image !== "string" || !image.startsWith("https://media.valorant-api.com/")) return new Response("not found", { status: 404 });
     const asset = await fetch(image, { next: { revalidate: 86400 } });
     if (!asset.ok) return new Response("not found", { status: 404 });

@@ -1,9 +1,8 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
-import { auth } from "@/lib/auth/server";
 import { validContributorToken } from "./contributor-claim";
-import { query } from "./db";
+import { databaseConfigured, query } from "./db";
 import { ApiError } from "./http";
 import type { ReplayPrincipal } from "./contracts";
 
@@ -46,6 +45,8 @@ export async function createInvitation(emailInput: string, role: AuthenticatedUs
 }
 
 export async function currentUser(requestHeaders?: Headers): Promise<AuthenticatedUser | null> {
+  if (!databaseConfigured()) return null;
+  const { auth } = await import("@/lib/auth/server");
   const session = await auth.api.getSession({
     headers: requestHeaders || await headers(),
   });
@@ -61,6 +62,8 @@ export async function currentUser(requestHeaders?: Headers): Promise<Authenticat
 }
 
 export async function requireUser(requiredRole?: AuthenticatedUser["role"]): Promise<AuthenticatedUser> {
+  if (!databaseConfigured()) throw new ApiError(503, "Account services are not configured.", "authentication_unavailable");
+  const { auth } = await import("@/lib/auth/server");
   const requestHeaders = await headers();
   const session = await auth.api.getSession({
     headers: requestHeaders,

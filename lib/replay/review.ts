@@ -40,7 +40,7 @@ export async function setDomainRelease(input: unknown, approverId: string): Prom
   const payload = z.object({
     domain: z.enum(domains),
     releaseVersion: z.string().trim().regex(/^\d+\.\d+\.\d+$/),
-    state: z.enum(["staging", "approved", "disabled"]),
+    state: z.enum(["beta", "staging", "approved", "disabled"]),
     automatedGateReport: z.record(z.string(), z.unknown()).default({}),
   }).parse(input);
   if (payload.state === "approved") {

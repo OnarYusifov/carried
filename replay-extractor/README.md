@@ -1,6 +1,6 @@
-# Carried replay intake worker
+# Carried replay workers
 
-This directory contains only the executable worker for development point 1: durable replay intake and routing. In Dokploy it is a separate **Application** named `carried-replay-worker`, built from this directory's existing [`Dockerfile`](Dockerfile). It has no public domain and is not nested into, or deployed as a replacement for, `carried-web`.
+This directory contains two bounded workers. The intake application is built from [`Dockerfile`](Dockerfile); the compact analysis application is built from [`Dockerfile.analysis`](Dockerfile.analysis). Both run without a public domain and remain separate from `carried-web`.
 
 The worker:
 
@@ -11,11 +11,13 @@ The worker:
 5. stores source provenance and a deferred-identity routing manifest;
 6. expires stale multipart sessions and retained raw objects according to policy.
 
-It does **not** run the replay parser, expand a replay, publish gameplay facts, calculate averages, estimate WPA, or generate coaching. Those remain gated by [`FEATURE_ROADMAP.md`](FEATURE_ROADMAP.md), and changing `REPLAY_ACTIVE_MILESTONE` away from `1` makes this worker refuse to start.
+The intake worker does **not** run the parser. The analysis worker consumes retained jobs with a known match ID, runs the pinned parser in temporary storage, compacts its supported movement and gunplay exports into `analysis.json`, uploads that compact artifact, and deletes the temporary expansion. It labels the current stopped-shot calculation as a proxy and keeps game state, world state, crosshair placement, economy, utility, rounds, WPA and coaching unavailable because the upstream parser does not decode the evidence they require.
 
-## Deferred parser and agent catalog
+Deploy the analysis worker with the same database and S3 settings, using `Dockerfile.analysis`. It polls retained jobs and requires no Redis connection. The image pins the parser commit, applies the local manifest patch and builds the CLI as a self-contained .NET executable.
 
-The future extraction image will pin [`michel-giehl/ValorantReplayParser`](https://github.com/michel-giehl/ValorantReplayParser) and apply [`parser-patches/replay-metadata.patch`](parser-patches/replay-metadata.patch). The milestone-1 intake image deliberately excludes that parser so collection cannot accidentally trigger multi-gigabyte exports.
+## Parser and agent catalog
+
+The analysis image pins [`michel-giehl/ValorantReplayParser`](https://github.com/michel-giehl/ValorantReplayParser) and applies [`parser-patches/replay-metadata.patch`](parser-patches/replay-metadata.patch). The intake image deliberately excludes it, so collection cannot accidentally trigger multi-gigabyte exports.
 
 Replay character paths may contain Riot developer codenames. [`agent-catalog.json`](agent-catalog.json) maps those internal identifiers to public agent names. Unknown identifiers stay hidden as `Unknown agent` rather than leaking a codename.
 
@@ -31,7 +33,13 @@ node --test test/agent-catalog.test.mjs
 - PostgreSQL through `DATABASE_URL` or `PG*` variables
 - `REDIS_URL`
 - private S3-compatible bucket settings and credentials
-- `REPLAY_ACTIVE_MILESTONE=1`
+- `REPLAY_ACTIVE_MILESTONE=1` for the intake worker only
 - the same `REPLAY_PARSER_COMMIT`, queue name, upload limit, and retention values used by the web application
+
+Analysis-only configuration:
+
+- `REPLAY_PARSER_EXECUTABLE` (defaults to the binary included in `Dockerfile.analysis`)
+- `REPLAY_ANALYSIS_POLL_MS` (defaults to 5000)
+- `REPLAY_STOPPED_VELOCITY_THRESHOLD` (temporary proxy threshold; defaults to 30 and remains visibly labeled as a proxy)
 
 Shared connection values come from the Carried project's Dokploy environment variables. Secrets belong in Dokploy and must never be committed as resource exports.

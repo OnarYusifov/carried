@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, FileUp, FolderUp, Info, Loader2, UploadCloud } from "lucide-react";
 import type { ReplayJobDto } from "@/lib/replay/contracts";
@@ -107,20 +109,12 @@ async function uploadFile(input: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ priority: "fresh", parts: completedParts }),
   });
-  input.onProgress(92);
-
-  for (let attempt = 0; attempt < 240; attempt++) {
-    const job = await apiJson<ReplayJobDto>(`/api/replay-jobs/${queued.jobId}`, { cache: "no-store" });
-    input.onProgress(Math.max(92, Math.round(job.progress * 100)));
-    if (["ingested", "ready", "failed", "unsupported", "quarantined", "expired"].includes(job.state)) {
-      return job;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-  }
-  throw new Error("Your replay is saved and still being prepared. You don’t need to upload it again.");
+  input.onProgress(100);
+  return apiJson<ReplayJobDto>(`/api/replay-jobs/${queued.jobId}`, { cache: "no-store" });
 }
 
 export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; playerClaim?: { puuid: string; riot: string } }) {
+  const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [job, setJob] = useState<ReplayJobDto | null>(null);
@@ -134,8 +128,10 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
     setJob(null);
     setProgress(1);
     try {
-      setJob(await uploadFile({ file, expectedMatchId: matchId, playerClaim, onProgress: setProgress }));
+      const queuedJob = await uploadFile({ file, expectedMatchId: matchId, playerClaim, onProgress: setProgress });
+      setJob(queuedJob);
       setProgress(100);
+      router.push(`/replays/${queuedJob.id}`);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Replay upload failed.");
     } finally {
@@ -158,7 +154,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
         <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 px-5 text-center hover:border-sky-400/45">
           <FileUp aria-hidden="true" className="mb-3 size-6 text-sky-300" />
           <span className="text-sm font-semibold">{file ? file.name : "Choose a VALORANT replay"}</span>
-          <span className="mt-1 text-xs text-white/40">Compact raw `.vrf` source file</span>
+          <span className="mt-1 text-xs text-muted-foreground">Compact raw `.vrf` source file</span>
           <input className="sr-only" type="file" accept=".vrf" onChange={(event) => setFile(event.target.files?.[0] || null)} />
         </label>
         {(busy || progress > 0) && <Progress className="mt-4" value={progress} aria-label={`Replay upload ${progress}%`} />}
@@ -167,7 +163,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
         <Button className="mt-5 w-full" onClick={submit} disabled={!file || busy}>
           {busy ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Safely retaining replay…</> : "Upload replay"}
         </Button>
-        <p className="mt-3 text-center text-xs leading-5 text-white/35">
+        <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
           We retain first. Match identity and detailed extraction happen later, when that stage is ready.
         </p>
       </DialogContent>
@@ -176,6 +172,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
 }
 
 export function BulkContributionPanel() {
+  const router = useRouter();
   const folderRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState(0);
@@ -196,6 +193,13 @@ export function BulkContributionPanel() {
 
   useEffect(() => { void refresh().catch(() => {}); }, [refresh]);
 
+  useEffect(() => {
+    const active = jobs.some((job) => !["ingested", "ready", "failed", "unsupported", "quarantined", "expired"].includes(job.state));
+    if (!active) return;
+    const timer = window.setInterval(() => void refresh().catch(() => {}), 4_000);
+    return () => window.clearInterval(timer);
+  }, [jobs, refresh]);
+
   function select(next: FileList | null) {
     const valid = Array.from(next || []).filter((file) => file.name.toLowerCase().endsWith(".vrf"));
     setFiles(valid);
@@ -206,6 +210,7 @@ export function BulkContributionPanel() {
     if (!files.length || busy) return;
     setBusy(true);
     setError("");
+    const queuedJobs: ReplayJobDto[] = [];
     try {
       const batch = await apiJson<{ id: string }>("/api/replay-batches", {
         method: "POST",
@@ -215,16 +220,17 @@ export function BulkContributionPanel() {
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
         setCurrent(file.name);
-        await uploadFile({
+        queuedJobs.push(await uploadFile({
           file,
           batchId: batch.id,
           onProgress: (fileProgress) => setProgress(Math.round(((index + fileProgress / 100) / files.length) * 100)),
-        });
+        }));
       }
       await refresh();
       setFiles([]);
       setCurrent("");
       setProgress(100);
+      if (queuedJobs.length === 1) router.push(`/replays/${queuedJobs[0].id}`);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Carried couldn’t upload these replays. Try again.");
       await refresh().catch(() => {});
@@ -273,7 +279,7 @@ export function BulkContributionPanel() {
 
         {(busy || progress > 0) && (
           <div className="mt-4 space-y-2">
-            <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground"><span aria-live="polite" className="min-w-0 truncate">{current ? `Uploading ${current}` : "Upload complete"}</span><span className="shrink-0 tabular-data">{progress}%</span></div>
+            <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground"><span aria-live="polite" className="min-w-0 truncate">{current ? `Uploading ${current}` : "Uploads queued — add a Riot ID to each replay below"}</span><span className="shrink-0 tabular-data">{progress}%</span></div>
             <Progress value={progress} aria-label={`Replay upload ${progress}%`} />
           </div>
         )}
@@ -286,7 +292,7 @@ export function BulkContributionPanel() {
           </summary>
           <ul className="mt-4 max-w-2xl space-y-2 pl-6 text-sm leading-6 text-muted-foreground">
             <li>Carried stores each replay privately and records how it was submitted.</li>
-            <li>Uploading a replay does not create a match report yet. Match verification and detailed analysis happen in later processing.</li>
+            <li>Each replay gets a progress page. Add the Riot ID from that match so Carried can enrich it with trusted Match API facts immediately.</li>
             <li>Anonymous uploads stay linked to this browser. For abuse prevention, Carried stores a one-way network hash instead of your raw IP address.</li>
           </ul>
         </details>
@@ -302,6 +308,9 @@ export function BulkContributionPanel() {
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{job.originalFilename}</p><p className="text-xs text-muted-foreground">{new Date(job.createdAt).toLocaleString()}</p></div>
                 <RoutingBadge job={job} />
                 {job.matchId && <code className="max-w-56 truncate text-xs text-muted-foreground">{job.matchId}</code>}
+                <Link href={`/replays/${job.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-sky-300 hover:text-sky-200">
+                  {job.playerClaim ? "View progress" : "Add Riot ID"}
+                </Link>
               </div>
             ))}
           </div>
@@ -358,8 +367,8 @@ function RoutingResult({ job }: { job: ReplayJobDto }) {
           : <CheckCircle2 aria-hidden="true" className="size-4 text-emerald-300" />}
         {title}
       </p>
-      {redirected && job.matchId && <p className="mt-2 break-all text-xs text-white/50">Actual Match ID: {job.matchId}</p>}
-      {failed && job.error && <p className="mt-2 text-xs leading-5 text-white/50">{job.error}</p>}
+      {redirected && job.matchId && <p className="mt-2 break-all text-xs text-muted-foreground">Actual Match ID: {job.matchId}</p>}
+      {failed && job.error && <p className="mt-2 text-xs leading-5 text-muted-foreground">{job.error}</p>}
     </div>
   );
 }

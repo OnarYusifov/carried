@@ -7,21 +7,6 @@ import type { AnalysisResult } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_PALETTE = ["#A11F93", "#DE30AF", "#611365", "#320D49", "#8D177A"];
-
-function meshBackground(result?: AnalysisResult) {
-  const palette = result?.profile?.palette?.length ? result.profile.palette : FALLBACK_PALETTE;
-  const [one, two = one, three = two, four = three, five = four] = palette;
-  return [
-    "linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5))",
-    `radial-gradient(ellipse 78% 48% at 10% 0%, ${one} 0%, transparent 68%)`,
-    `radial-gradient(ellipse 70% 46% at 92% 12%, ${two} 0%, transparent 70%)`,
-    `radial-gradient(ellipse 65% 52% at 68% 68%, ${three} 0%, transparent 72%)`,
-    `radial-gradient(ellipse 60% 58% at 16% 88%, ${four} 0%, transparent 74%)`,
-    `linear-gradient(145deg, ${five}, ${four})`,
-  ].join(", ");
-}
-
 export default async function ProfilePage({ params, searchParams }: { params: Promise<{ puuid: string }>; searchParams: Promise<{ search?: string; riot?: string; region?: string }> }) {
   const { puuid } = await params;
   const query = await searchParams;
@@ -29,22 +14,15 @@ export default async function ProfilePage({ params, searchParams }: { params: Pr
   const registered = (await getPlayers()).find((player) => player.puuid === puuid);
   let cachedResult = snapshot?.data;
   if (cachedResult && !cachedResult.profile && registered?.profile) {
-    cachedResult = {
-      ...cachedResult,
-      profile: {
-        ...registered.profile,
-        palette: await dominantPalette(registered.profile.card?.small),
-      },
-    };
+    cachedResult = { ...cachedResult, profile: { ...registered.profile, palette: await dominantPalette(registered.profile.card?.small) } };
   }
   const active = await getActiveAnalysis(puuid);
   const riot = cachedResult?.riot || registered?.riot || query.riot;
   const region = cachedResult?.region || registered?.region || query.region;
 
   return (
-    <main id="main-content" className="relative min-h-screen">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0" style={{ backgroundImage: meshBackground(cachedResult), backgroundAttachment: "fixed" }} />
-      <div className="relative z-10 mx-auto w-full max-w-[1368px] px-4 pb-12 md:px-6">
+    <main id="main-content" className="min-h-screen">
+      <div className="mx-auto w-full max-w-[1368px] px-4 pb-12 md:px-6">
         <AppHeader />
         {snapshot && cachedResult
           ? <ProfileAnalysis puuid={puuid} riot={riot!} region={region!} cachedResult={cachedResult} cacheUpdatedAt={snapshot.updatedAt} initialStatus={active} />

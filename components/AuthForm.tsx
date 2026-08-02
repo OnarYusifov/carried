@@ -55,7 +55,7 @@ export default function AuthForm({ mode, destination = "/account" }: {
         <div className="space-y-2">
           <Label htmlFor="handle">Public contributor handle</Label>
           <Input id="handle" name="handle" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9._-]+" required placeholder="e.g. yunar" />
-          <p className="text-xs leading-5 text-white/40">Shown on the beta contributor leaderboard. Letters, numbers, dots, dashes, and underscores only.</p>
+          <p className="text-xs leading-5 text-muted-foreground">Shown on the beta contributor leaderboard. Letters, numbers, dots, dashes, and underscores only.</p>
         </div>
       )}
       <div className="space-y-2">
@@ -65,14 +65,14 @@ export default function AuthForm({ mode, destination = "/account" }: {
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
         <Input id="password" name="password" type="password" autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 10 : 1} maxLength={128} required />
-        {registering && <p className="text-xs leading-5 text-white/40">Use at least 10 characters with a letter and a number.</p>}
+        {registering && <p className="text-xs leading-5 text-muted-foreground">Use at least 10 characters with a letter and a number.</p>}
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         {busy && <Loader2 className="size-4 animate-spin" />}
         {registering ? "Create contributor account" : "Log in"}
       </Button>
-      <p className="text-center text-sm text-white/45">
+      <p className="text-center text-sm text-muted-foreground">
         {registering ? "Already have an account?" : "New to the beta?"}{" "}
         <Link className="font-semibold text-sky-300 hover:text-sky-200" href={`${registering ? "/login" : "/register"}?next=${encodeURIComponent(safeDestination(destination))}`}>
           {registering ? "Log in" : "Register"}

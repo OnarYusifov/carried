@@ -127,6 +127,12 @@ export interface ReplayJobDto {
   routingStatus: "pending" | "matched" | "redirected" | "organized" | "unassigned";
   errorCode: string | null;
   error: string | null;
+  playerClaim: {
+    puuid: string;
+    riot: string;
+    region: string | null;
+    status: "pending" | "verified" | "rejected";
+  } | null;
   createdAt: string;
   updatedAt: string;
 }
