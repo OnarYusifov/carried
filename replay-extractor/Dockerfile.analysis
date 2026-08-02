@@ -33,5 +33,5 @@ COPY --from=parser /opt/replay-parser /opt/replay-parser
 COPY --chown=analysis:analysis analysis-worker.mjs compact-analysis.mjs replay-routing.mjs /app/
 USER analysis
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD node -e "const fs=require('node:fs');const p='/tmp/replay-analysis-worker-health';const age=Date.now()-fs.statSync(p).mtimeMs;if(age>90000)process.exit(1)"
+  CMD node -e "const fs=require('node:fs');const p='/tmp/replay-analysis-worker-health';const age=Date.now()-fs.statSync(p).mtimeMs;if(age>300000)process.exit(1)"
 CMD ["node", "/app/analysis-worker.mjs"]

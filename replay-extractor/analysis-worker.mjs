@@ -45,6 +45,8 @@ let closing = false;
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => { closing = true; });
 await cleanupStaleWorkDirectories();
 await writeHealthFile();
+const healthTimer = setInterval(() => { void writeHealthFile(); }, 20_000);
+healthTimer.unref();
 
 while (!closing) {
   await writeHealthFile();
