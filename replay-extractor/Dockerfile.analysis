@@ -20,10 +20,13 @@ ENV NODE_ENV=production \
     REPLAY_ANALYSIS_POLL_MS=5000 \
     REPLAY_ANALYSIS_LEASE_MINUTES=30 \
     REPLAY_ANALYSIS_MAX_ATTEMPTS=2 \
-    REPLAY_ANALYSIS_HEALTH_FILE=/tmp/replay-analysis-worker-health
+    REPLAY_ANALYSIS_HEALTH_FILE=/tmp/replay-analysis-worker-health \
+    TMPDIR=/var/lib/carried-replay-analysis
 RUN apk add --no-cache icu-libs \
     && addgroup -g 10001 analysis \
-    && adduser -D -u 10001 -G analysis analysis
+    && adduser -D -u 10001 -G analysis analysis \
+    && mkdir -p /var/lib/carried-replay-analysis \
+    && chown analysis:analysis /var/lib/carried-replay-analysis
 COPY --chown=analysis:analysis package.json package-lock.json /app/
 RUN npm ci --omit=dev
 COPY --from=parser /opt/replay-parser /opt/replay-parser
