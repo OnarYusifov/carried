@@ -64,7 +64,6 @@ async function uploadFile(input: {
   file: File;
   batchId?: string;
   expectedMatchId?: string;
-  playerClaim?: { puuid: string; riot: string };
   onProgress: (value: number) => void;
 }): Promise<ReplayJobDto> {
   const grant = await apiJson<UploadGrant>("/api/replays/uploads", {
@@ -76,11 +75,6 @@ async function uploadFile(input: {
       batchId: input.batchId,
       expectedMatchId: input.expectedMatchId,
       contributionSource: input.expectedMatchId ? "exact-match" : "bulk",
-      ...(input.playerClaim ? {
-        playerPuuid: input.playerClaim.puuid,
-        playerGameName: input.playerClaim.riot.split("#")[0],
-        playerTagLine: input.playerClaim.riot.split("#").slice(1).join("#"),
-      } : {}),
     }),
   });
 
@@ -113,7 +107,7 @@ async function uploadFile(input: {
   return apiJson<ReplayJobDto>(`/api/replay-jobs/${queued.jobId}`, { cache: "no-store" });
 }
 
-export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; playerClaim?: { puuid: string; riot: string } }) {
+export function MatchReplayDialog({ matchId }: { matchId: string }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
@@ -128,7 +122,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
     setJob(null);
     setProgress(1);
     try {
-      const queuedJob = await uploadFile({ file, expectedMatchId: matchId, playerClaim, onProgress: setProgress });
+      const queuedJob = await uploadFile({ file, expectedMatchId: matchId, onProgress: setProgress });
       setJob(queuedJob);
       setProgress(100);
       router.push(`/replays/${queuedJob.id}`);
@@ -148,7 +142,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
         <DialogHeader>
           <DialogTitle>Add replay data for this match</DialogTitle>
           <DialogDescription>
-            Choose any `.vrf` replay you have. This match is kept as context; if the file belongs elsewhere, later identity extraction will move it without discarding it.
+            Choose any `.vrf` replay you have. Carried verifies its MatchID, loads the Henrik roster, and moves a renamed file to the correct match automatically.
           </DialogDescription>
         </DialogHeader>
         <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/15 bg-black/15 px-5 text-center hover:border-sky-400/45">
@@ -164,7 +158,7 @@ export function MatchReplayDialog({ matchId, playerClaim }: { matchId: string; p
           {busy ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Safely retaining replay…</> : "Upload replay"}
         </Button>
         <p className="mt-3 text-center text-xs leading-5 text-muted-foreground">
-          We retain first. Match identity and detailed extraction happen later, when that stage is ready.
+          The raw replay stays private. Its MatchID—not a manually entered Riot ID—controls where the report appears.
         </p>
       </DialogContent>
     </Dialog>
@@ -230,7 +224,10 @@ export function BulkContributionPanel() {
       setFiles([]);
       setCurrent("");
       setProgress(100);
-      if (queuedJobs.length === 1) router.push(`/replays/${queuedJobs[0].id}`);
+      if (queuedJobs.length === 1) {
+        const matchId = queuedJobs[0].matchId || queuedJobs[0].expectedMatchId;
+        router.push(matchId ? `/match/${matchId}` : `/replays/${queuedJobs[0].id}`);
+      }
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Carried couldn’t upload these replays. Try again.");
       await refresh().catch(() => {});
@@ -279,7 +276,7 @@ export function BulkContributionPanel() {
 
         {(busy || progress > 0) && (
           <div className="mt-4 space-y-2">
-            <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground"><span aria-live="polite" className="min-w-0 truncate">{current ? `Uploading ${current}` : "Uploads queued — add a Riot ID to each replay below"}</span><span className="shrink-0 tabular-data">{progress}%</span></div>
+            <div className="flex min-w-0 justify-between gap-3 text-xs text-muted-foreground"><span aria-live="polite" className="min-w-0 truncate">{current ? `Uploading ${current}` : "Uploads queued — Carried will organize them by MatchID"}</span><span className="shrink-0 tabular-data">{progress}%</span></div>
             <Progress value={progress} aria-label={`Replay upload ${progress}%`} />
           </div>
         )}
@@ -292,7 +289,7 @@ export function BulkContributionPanel() {
           </summary>
           <ul className="mt-4 max-w-2xl space-y-2 pl-6 text-sm leading-6 text-muted-foreground">
             <li>Carried stores each replay privately and records how it was submitted.</li>
-            <li>Each replay gets a progress page. Add the Riot ID from that match so Carried can enrich it with trusted Match API facts immediately.</li>
+            <li>The standard filename supplies an early MatchID hint. The parser verifies it, and Henrik supplies the complete roster and trusted Match API facts.</li>
             <li>Anonymous uploads stay linked to this browser. For abuse prevention, Carried stores a one-way network hash instead of your raw IP address.</li>
           </ul>
         </details>
@@ -308,9 +305,11 @@ export function BulkContributionPanel() {
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{job.originalFilename}</p><p className="text-xs text-muted-foreground">{new Date(job.createdAt).toLocaleString()}</p></div>
                 <RoutingBadge job={job} />
                 {job.matchId && <code className="max-w-56 truncate text-xs text-muted-foreground">{job.matchId}</code>}
-                <Link href={`/replays/${job.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-sky-300 hover:text-sky-200">
-                  {job.playerClaim ? "View progress" : "Add Riot ID"}
-                </Link>
+                {(job.matchId || job.expectedMatchId) && (
+                  <Link href={`/match/${job.matchId || job.expectedMatchId}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-sky-300 hover:text-sky-200">
+                    View match
+                  </Link>
+                )}
               </div>
             ))}
           </div>

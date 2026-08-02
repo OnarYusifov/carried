@@ -3,7 +3,7 @@ import { z } from "zod";
 import { contributionPrincipal } from "@/lib/replay/auth";
 import { replayPlatformConfig } from "@/lib/replay/config";
 import { ApiError, apiErrorResponse, assertSameOrigin, jsonBody } from "@/lib/replay/http";
-import { createUploadRecord, safeReplayFilename } from "@/lib/replay/repository";
+import { createUploadRecord, replayMatchIdFromFilename, safeReplayFilename } from "@/lib/replay/repository";
 import { abortReplayMultipartUpload, createReplayMultipartUpload } from "@/lib/replay/storage";
 
 export const runtime = "nodejs";
@@ -14,9 +14,6 @@ const schema = z.object({
   batchId: z.string().uuid().optional(),
   expectedMatchId: z.string().uuid().optional(),
   contributionSource: z.enum(["exact-match", "bulk"]).default("bulk"),
-  playerPuuid: z.string().trim().min(20).max(128).optional(),
-  playerGameName: z.string().trim().min(1).max(64).optional(),
-  playerTagLine: z.string().trim().min(1).max(32).optional(),
 });
 
 export async function POST(request: Request) {
@@ -31,6 +28,7 @@ export async function POST(request: Request) {
       });
     }
     const filename = safeReplayFilename(input.filename);
+    const expectedMatchId = input.expectedMatchId || replayMatchIdFromFilename(filename);
     const date = new Date();
     const objectKey = [
       "raw",
@@ -48,13 +46,8 @@ export async function POST(request: Request) {
       sizeBytes: input.sizeBytes,
       objectKey,
       multipartUploadId: grant.uploadId,
-      expectedMatchId: input.expectedMatchId,
+      expectedMatchId,
       contributionSource: input.contributionSource,
-      playerClaim: input.playerPuuid ? {
-        puuid: input.playerPuuid,
-        gameName: input.playerGameName,
-        tagLine: input.playerTagLine,
-      } : undefined,
     });
     return Response.json({
       id: uploadId,

@@ -118,7 +118,7 @@ SCOPE.GG publicly documents:
 | Flash quality | Blind duration and recipients plus assisted space, duel conversion, team-blind cost, and agent-specific delivery |
 | Smoke quality | Choke coverage, vision denial, push delay, crossing enabled, one-way exposure, and deaths through/around smoke |
 | HE damage | Damaging-ability output, displacement, vulnerable amplification, denial time, and friendly cost where applicable |
-| Counter-strafe | Weapon- and state-specific movement error at first shot; VALORANT deadzoning is measured directly |
+| Movement accuracy | Weapon-specific movement error and speed at the first shot |
 | Economy round | Eco, force, half, full, bonus, anti-eco, ultimate-assisted buy, and save classification from the whole team loadout |
 | Saved weapon | Preserved weapon/armor/abilities/credits and their next-round value |
 | Role | Actual agent plus observed behavior; never force VALORANT agents into CS2 “rifler/sniper” labels |
@@ -228,7 +228,6 @@ Notation: `R` = validated rounds played, `K/D/A` = kills/deaths/assists, `Σ` = 
 |---|---|---|
 | Movement at shot | speed, normalized max-weapon speed, acceleration, stance, airborne state, movement-error eligibility for every shot | Movement + weapon rules |
 | Stopped first shots | first shots below the weapon's accurate-movement threshold / eligible first shots | Weapon accuracy catalog |
-| Counter-strafe/deadzone | release/reversal-to-accurate-shot time, overshoot, correct/early/late classifications | Input-quality movement samples |
 | Peek mechanics | peek start, first exposure, first shot, max speed, exposure duration, wide/close/jiggle/swing classification | Geometry + visibility |
 | Duel readiness | weapon ready, reload/swap state, crosshair error, movement error and ability lock at first contact | Full state timeline |
 | Crouch/jump behavior | crouch-entry timing, crouch-shot %, jump/air shots, accuracy and outcomes | Stance state |

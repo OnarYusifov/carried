@@ -60,7 +60,9 @@ export default async function AccountPage() {
               <div key={job.id} className="flex flex-col gap-2 border-t border-white/[0.07] py-3 first:border-0 first:pt-0 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{job.originalFilename}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(job.createdAt).toLocaleString()} · {formatBytes(job.sizeBytes)}</p></div>
                 <Badge variant={job.state === "ingested" || job.state === "ready" ? "success" : ["failed", "unsupported", "quarantined", "expired"].includes(job.state) ? "danger" : "muted"}>{jobLabel(job)}</Badge>
-                <Link href={`/replays/${job.id}`} className="inline-flex min-h-10 items-center text-sm font-semibold text-sky-300 hover:text-sky-200">{job.playerClaim ? "Progress" : "Add Riot ID"}</Link>
+                {(job.matchId || job.expectedMatchId) && (
+                  <Link href={`/match/${job.matchId || job.expectedMatchId}`} className="inline-flex min-h-10 items-center text-sm font-semibold text-sky-300 hover:text-sky-200">View match</Link>
+                )}
               </div>
             )) : <p className="py-8 text-center text-sm text-muted-foreground">No replays yet. Your anonymous browser contributions are claimed automatically when you register or log in.</p>}
           </CardContent>
@@ -88,7 +90,8 @@ function StatCard({ icon, label, value, detail }: { icon: React.ReactNode; label
 }
 
 function jobLabel(job: Awaited<ReturnType<typeof jobsForPrincipal>>[number]): string {
-  if (job.state === "ingested" || job.state === "ready") return job.routingStatus === "unassigned" ? "Retained · identity later" : "Retained";
+  if (job.state === "ready") return "Report ready";
+  if (job.state === "ingested") return job.routingStatus === "unassigned" ? "Retained · matching" : "Retained";
   if (["failed", "unsupported", "quarantined", "expired"].includes(job.state)) return "Needs attention";
   return job.stage?.replaceAll("_", " ") || job.state;
 }

@@ -169,10 +169,11 @@ async function persist(job, report, route, artifactKey, sizeBytes, artifactSha25
     await client.query("DELETE FROM replay_metric_results WHERE report_id = $1", [reportId]);
     await client.query("DELETE FROM replay_player_identities WHERE report_id = $1", [reportId]);
     for (const [index, player] of report.players.entries()) {
+      const playerPuuid = replayUuid(player.subject);
       await client.query(
-        `INSERT INTO replay_player_identities(report_id, subject, opted_in, match_alias)
-         VALUES ($1,$2,false,$3)`,
-        [reportId, player.subject, player.matchAlias || `Replay player ${index + 1}`],
+        `INSERT INTO replay_player_identities(report_id, subject, puuid, opted_in, match_alias)
+         VALUES ($1,$2,$3,false,$4)`,
+        [reportId, player.subject, playerPuuid, player.matchAlias || `Replay player ${index + 1}`],
       );
       for (const metricResult of Object.values(player.metrics || {})) {
         await client.query(

@@ -49,11 +49,6 @@ interface JobRow {
   routing_status: ReplayJobDto["routingStatus"];
   error_code: string | null;
   error_detail: string | null;
-  claim_puuid: string | null;
-  claim_game_name: string | null;
-  claim_tag_line: string | null;
-  claim_region: string | null;
-  claim_status: "pending" | "verified" | "rejected" | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -82,7 +77,6 @@ export async function createUploadRecord(input: {
   multipartUploadId: string;
   expectedMatchId?: string;
   contributionSource: ContributionSource;
-  playerClaim?: { puuid: string; gameName?: string; tagLine?: string };
 }): Promise<string> {
   const id = randomUUID();
   const [userId, contributorId] = principalIds(input.principal);
@@ -117,15 +111,6 @@ export async function createUploadRecord(input: {
         replayPlatformConfig.uploadSessionTtlHours,
       ],
     );
-    if (input.playerClaim) {
-      await client.query(
-        `INSERT INTO replay_player_claims(upload_id, puuid, game_name, tag_line, source, status, created_by)
-         VALUES ($1, $2, $3, $4, 'match-context', 'pending', $5)
-         ON CONFLICT (upload_id) DO NOTHING`,
-        [id, input.playerClaim.puuid, input.playerClaim.gameName || null,
-          input.playerClaim.tagLine || null, userId],
-      );
-    }
   });
   return id;
 }
@@ -256,51 +241,11 @@ export async function jobsForPrincipal(principal: ReplayPrincipal, limit = 50): 
   return result.rows.map(jobDto);
 }
 
-export async function claimJobForPrincipal(input: {
-  jobId: string;
-  principal: ReplayPrincipal;
-  puuid: string;
-  gameName: string;
-  tagLine: string;
-  region: string;
-}): Promise<ReplayJobDto> {
-  const [userId, contributorId] = principalIds(input.principal);
-  const owned = await query<{ upload_id: string }>(
-    `SELECT j.upload_id
-     FROM replay_jobs j
-     WHERE j.id = $1 AND j.user_id IS NOT DISTINCT FROM $2
-       AND j.contributor_id IS NOT DISTINCT FROM $3`,
-    [input.jobId, userId, contributorId],
-  );
-  const uploadId = owned.rows[0]?.upload_id;
-  if (!uploadId) throw new ApiError(404, "Replay job not found.", "job_not_found");
-
-  await query(
-    `INSERT INTO replay_player_claims(
-       upload_id, puuid, game_name, tag_line, region, source, status, created_by
-     ) VALUES ($1, $2, $3, $4, $5, 'contributor', 'pending', $6)
-     ON CONFLICT (upload_id) DO UPDATE SET
-       puuid = EXCLUDED.puuid,
-       game_name = EXCLUDED.game_name,
-       tag_line = EXCLUDED.tag_line,
-       region = EXCLUDED.region,
-       source = 'contributor',
-       status = 'pending',
-       created_by = EXCLUDED.created_by,
-       verified_at = NULL`,
-    [uploadId, input.puuid, input.gameName, input.tagLine, input.region, userId],
-  );
-  return jobForPrincipal(input.jobId, input.principal);
-}
-
 const jobSelect = `SELECT j.id, j.state, j.priority, u.original_filename, u.size_bytes, j.progress,
   j.stage, j.match_id, j.expected_match_id, j.routing_status, j.error_code, j.error_detail,
-  c.puuid AS claim_puuid, c.game_name AS claim_game_name, c.tag_line AS claim_tag_line,
-  c.region AS claim_region, c.status AS claim_status,
   j.created_at, j.updated_at
   FROM replay_jobs j
-  JOIN replay_uploads u ON u.id = j.upload_id
-  LEFT JOIN replay_player_claims c ON c.upload_id = u.id`;
+  JOIN replay_uploads u ON u.id = j.upload_id`;
 
 export async function queuedJobsForRecovery(): Promise<Array<{
   jobId: string;
@@ -384,14 +329,6 @@ function jobDto(row: JobRow): ReplayJobDto {
     routingStatus: row.routing_status,
     errorCode: row.error_code,
     error: row.error_detail,
-    playerClaim: row.claim_puuid && row.claim_game_name && row.claim_tag_line && row.claim_status
-      ? {
-          puuid: row.claim_puuid,
-          riot: `${row.claim_game_name}#${row.claim_tag_line}`,
-          region: row.claim_region,
-          status: row.claim_status,
-        }
-      : null,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -403,4 +340,9 @@ export function safeReplayFilename(value: string): string {
     throw new ApiError(400, "Replay filename must end in .vrf.", "invalid_replay_filename");
   }
   return filename;
+}
+
+export function replayMatchIdFromFilename(value: string): string | undefined {
+  const match = value.trim().match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.vrf$/i);
+  return match?.[1].toLowerCase();
 }

@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ matchI
       failed: string; unsupported: string;
     }>(
       `SELECT
-         count(*) FILTER (WHERE state IN ('ingested','ready'))::text AS retained,
+         count(*) FILTER (WHERE state <> 'expired')::text AS retained,
          count(*) FILTER (WHERE match_id = $1 AND state = 'ready')::text AS ready,
          count(*) FILTER (WHERE match_id = $1 AND routing_status IN ('matched', 'redirected', 'organized'))::text AS routed,
          count(*) FILTER (WHERE state IN ('queued','validating','ingested','parsing','normalizing','analyzing','reconciling'))::text AS processing,

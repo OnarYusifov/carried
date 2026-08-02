@@ -65,7 +65,6 @@ export const metricRegistry: readonly MetricDefinition[] = Object.freeze([
   ]),
   ...domain("movement", [
     metric("movement.stopped_first_shot_rate", "percent", "facts", "weighted-ratio", "Accurate-movement-state first shots divided by eligible first shots using weapon-specific thresholds.", "eligible firearm first shots with movement state", ["ability movement lock", "unresolved movement sample"], ["shots", "movement", "weapon_accuracy_rules"]),
-    metric("movement.counter_strafe_time", "milliseconds", "facts", "merge-distribution", "Time from movement release or reversal to an accurate first shot.", "grounded eligible directional movement transitions", ["crouched", "airborne", "movement ability"], ["movement", "shots", "weapon_accuracy_rules"]),
     metric("movement.air_shot_rate", "percent", "facts", "weighted-ratio", "Airborne eligible firearm shots divided by eligible firearm shots.", "eligible firearm shots with stance state", ["unresolved stance"], ["movement", "shots"]),
     metric("movement.crouch_shot_rate", "percent", "facts", "weighted-ratio", "Crouched eligible firearm shots divided by eligible firearm shots.", "eligible firearm shots with stance state", ["unresolved stance"], ["movement", "shots"]),
     metric("movement.peek_to_first_shot", "milliseconds", "visibility", "merge-distribution", "Time from first exposure during a peek to the player's first eligible shot.", "validated peek engagements", ["stationary first visibility", "unresolved geometry"], ["movement", "visibility_windows", "shots", "map_geometry"]),

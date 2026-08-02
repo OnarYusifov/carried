@@ -1125,20 +1125,25 @@ function validPartyId(value: unknown): string | null {
   return id;
 }
 
-export async function getMatchDetail(id: string, riot: string, region?: string, playerPuuid?: string): Promise<MatchDetail> {
-  const [name, tag] = riot.split("#");
-  if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
-  const knownPlayer = playerPuuid
-    ? null
-    : (await getPlayers()).find((player) => player.riot.toLowerCase() === riot.toLowerCase());
-  const puuid = playerPuuid || knownPlayer?.puuid || (await henrikGet<{ puuid: string; region: string }>(
-    `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
-  )).puuid;
-
+export async function getMatchDetail(id: string, riot?: string, region?: string, playerPuuid?: string): Promise<MatchDetail> {
   const data = await getMatch(id);
   const md = data.metadata;
   const rounds = md.rounds_played || 0;
   const players = data.players.all_players as any[];
+  if (!players.length) throw new Error("Henrik returned a match without a player roster.");
+
+  let requestedPuuid = playerPuuid;
+  if (!requestedPuuid && riot) {
+    const [name, tag] = riot.split("#");
+    if (!name || !tag) throw new Error("Riot ID must look like Name#Tag.");
+    const knownPlayer = (await getPlayers()).find((player) => player.riot.toLowerCase() === riot.toLowerCase());
+    requestedPuuid = knownPlayer?.puuid || (await henrikGet<{ puuid: string; region: string }>(
+      `/v1/account/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
+    )).puuid;
+  }
+  const puuid = players.some((player) => player.puuid === requestedPuuid)
+    ? requestedPuuid!
+    : players[0].puuid;
   const me = players.find((p) => p.puuid === puuid) || null;
   const myTeam: string = me?.team ?? "Red";
   const teams = data.teams;

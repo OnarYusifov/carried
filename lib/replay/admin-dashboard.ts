@@ -26,11 +26,9 @@ export async function replayLabSnapshot(): Promise<ReplayLabSnapshot> {
     ),
     query(
       `SELECT j.id, j.state, j.priority, j.progress, j.stage, j.match_id, j.routing_status,
-              j.error_code, j.created_at, j.updated_at, u.original_filename, u.size_bytes,
-              c.game_name, c.tag_line, c.region
+              j.error_code, j.created_at, j.updated_at, u.original_filename, u.size_bytes
        FROM replay_jobs j
        JOIN replay_uploads u ON u.id = j.upload_id
-       LEFT JOIN replay_player_claims c ON c.upload_id = u.id
        ORDER BY j.created_at DESC LIMIT 150`,
     ),
     query(

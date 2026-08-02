@@ -4,7 +4,7 @@ import ReplayJobTracker from "@/components/replay/ReplayJobTracker";
 
 export const metadata: Metadata = {
   title: "Replay progress",
-  description: "Track replay processing and connect trusted VALORANT match data.",
+  description: "Track replay processing while Carried identifies and organizes the match automatically.",
 };
 
 export default async function ReplayProgressPage({ params }: { params: Promise<{ id: string }> }) {
@@ -16,7 +16,7 @@ export default async function ReplayProgressPage({ params }: { params: Promise<{
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-sky-300">Replay pipeline</p>
         <h1 className="mt-3 text-4xl font-normal leading-[1.04] tracking-[-0.04em] md:text-6xl">Your replay is safely queued.</h1>
         <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">
-          This page keeps the progress visible. Add the Riot ID from this match while Carried verifies the replay, so useful Match API data can appear without waiting for deep extraction.
+          Carried reads the MatchID, loads the Henrik roster, and sends you to the correct match report automatically. No Riot ID entry is required.
         </p>
       </header>
       <ReplayJobTracker jobId={id} />

@@ -105,13 +105,14 @@ function MatchInner() {
 
   useEffect(() => {
     const id = params.id;
-    if (!id || !riot) {
-      setError("This match link is incomplete. Return to the player profile and open the match again.");
+    if (!id) {
+      setError("This match link is incomplete.");
       return;
     }
 
     const controller = new AbortController();
-    const query = new URLSearchParams({ id, riot });
+    const query = new URLSearchParams({ id });
+    if (riot) query.set("riot", riot);
     if (region) query.set("region", region);
     if (puuid) query.set("puuid", puuid);
 
@@ -209,14 +210,13 @@ function MatchInner() {
 
   const selectedPlayer = data.players[selected] || data.me || data.players[0];
   const authenticated = Boolean(user);
-  const playerClaim = puuid && riot ? { puuid, riot } : undefined;
-  const returnQuery = new URLSearchParams({ riot, ...(region ? { region } : {}), ...(puuid ? { puuid } : {}) });
-  const returnPath = `/match/${data.id}?${returnQuery.toString()}`;
+  const returnQuery = new URLSearchParams({ ...(riot ? { riot } : {}), ...(region ? { region } : {}), ...(puuid ? { puuid } : {}) });
+  const returnPath = returnQuery.size ? `/match/${data.id}?${returnQuery.toString()}` : `/match/${data.id}`;
 
   return (
     <MatchShell>
       <BackToProfile onClick={goBack} />
-      <MatchHeader data={data} coverage={coverage} playerClaim={playerClaim} />
+      <MatchHeader data={data} coverage={coverage} />
 
       <nav aria-label="Match report view" className="-mt-px overflow-x-auto rounded-b-xl border border-border/40 bg-card [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex min-w-max px-2">
@@ -251,9 +251,7 @@ function MatchInner() {
           <DataCoverage
             coverage={coverage}
             authenticated={authenticated}
-            matchId={data.id}
             returnPath={returnPath}
-            playerClaim={playerClaim}
           />
         </div>
       </div>
@@ -290,7 +288,7 @@ function LoadingState() {
   );
 }
 
-function MatchHeader({ data, coverage, playerClaim }: { data: MatchDetail; coverage: Coverage; playerClaim?: { puuid: string; riot: string } }) {
+function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage }) {
   const bucket = BUCKET_BY_KEY[data.bucket];
   const [myRounds, opponentRounds] = scoreParts(data.score);
   const resultTone = data.result === "Win" ? "text-emerald-300" : data.result === "Loss" ? "text-rose-300" : "text-foreground";
@@ -334,7 +332,7 @@ function MatchHeader({ data, coverage, playerClaim }: { data: MatchDetail; cover
                   : "Riot Match API facts"}
             </p>
           </div>
-          <MatchReplayDialog matchId={data.id} playerClaim={playerClaim} />
+          {coverage.retained === 0 && <MatchReplayDialog matchId={data.id} />}
         </div>
       </div>
     </section>
@@ -474,12 +472,11 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
               <h3>{teamLabel} · {outcome}</h3>
               <span className="text-lg tabular-nums">{ally ? myRounds : opponentRounds}</span>
             </div>
-            <Table className="min-w-[46rem] text-xs">
+            <Table className="min-w-[42rem] text-xs">
               <TableCaption className="sr-only">Select a player name to inspect their match statistics.</TableCaption>
               <TableHeader>
                 <TableRow className="border-border/30 hover:bg-transparent">
                   <TableHead className="h-9 px-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">Player</TableHead>
-                  <TableHead className="h-9 px-2 text-center text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">Rds</TableHead>
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">K / D / A</TableHead>
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">K/D</TableHead>
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">DD/R</TableHead>
@@ -510,7 +507,6 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
                           </span>
                         </button>
                       </TableCell>
-                      <TableCell className="px-2 text-center tabular-nums text-muted-foreground">{data.rounds}</TableCell>
                       <TableCell className="px-2 text-right font-semibold tabular-nums">{player.kills} / {player.deaths} / {player.assists}</TableCell>
                       <TableCell className="px-2 text-right tabular-nums text-foreground/80">{player.kd.toFixed(2)}</TableCell>
                       <TableCell className={cn("px-2 text-right font-medium tabular-nums", player.damage_delta > 0 ? "text-emerald-300" : player.damage_delta < 0 ? "text-rose-300" : "text-muted-foreground")}>{signedNumber(player.damage_delta)}</TableCell>
@@ -528,12 +524,10 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
   );
 }
 
-function DataCoverage({ coverage, authenticated, matchId, returnPath, playerClaim }: {
+function DataCoverage({ coverage, authenticated, returnPath }: {
   coverage: Coverage;
   authenticated: boolean;
-  matchId: string;
   returnPath: string;
-  playerClaim?: { puuid: string; riot: string };
 }) {
   return (
     <section aria-labelledby="coverage-title" className="rounded-xl border border-border/40 bg-card p-4">
@@ -568,7 +562,6 @@ function DataCoverage({ coverage, authenticated, matchId, returnPath, playerClai
                 ? "A raw replay is retained and waiting for analysis."
                 : "Replay-derived facts are not available for this match. You can contribute a replay now."}
           </p>
-          <div className="mt-3"><MatchReplayDialog matchId={matchId} playerClaim={playerClaim} /></div>
           {!authenticated && (
             <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-sky-300 transition-colors hover:text-sky-200">
               <LockKeyhole aria-hidden="true" className="size-3.5" />
