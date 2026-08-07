@@ -292,7 +292,7 @@ function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage
         <div className="h-full min-h-20 overflow-hidden rounded-lg bg-sky-400/10 md:rounded-none">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`/api/map-image?name=${encodeURIComponent(data.map)}&kind=thumbnail&v=2`}
+            src={`/api/map-image?name=${encodeURIComponent(data.map)}&kind=splash&v=3`}
             alt=""
             width="208"
             height="128"

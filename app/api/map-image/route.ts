@@ -13,16 +13,11 @@ import {
 
 export const runtime = "nodejs";
 
-type MapImageKind = "minimap" | "splash" | "thumbnail";
+type MapImageKind = "minimap" | "splash";
 
 export async function GET(req: NextRequest) {
   const name = req.nextUrl.searchParams.get("name")?.trim().toLowerCase();
-  const requestedKind = req.nextUrl.searchParams.get("kind");
-  const kind: MapImageKind = requestedKind === "minimap"
-    ? "minimap"
-    : requestedKind === "splash"
-      ? "splash"
-      : "thumbnail";
+  const kind: MapImageKind = req.nextUrl.searchParams.get("kind") === "minimap" ? "minimap" : "splash";
   if (!name) return new Response("not found", { status: 404 });
 
   try {
@@ -40,7 +35,7 @@ export async function GET(req: NextRequest) {
 }
 
 async function summitFallback(name: string, kind: MapImageKind): Promise<Response | null> {
-  if (name !== "summit" || kind === "minimap") return null;
+  if (name !== "summit" || kind !== "splash") return null;
 
   try {
     const file = await readFile(join(process.cwd(), "public", "maps", "summit.png"));

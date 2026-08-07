@@ -41,7 +41,7 @@ export default function MatchHistory({ result }: { result: AnalysisResult }) {
               aria-label={`Open ${game.map} match`}
               className="group relative grid min-h-[100px] grid-cols-[minmax(0,1fr)_72px] items-center overflow-hidden text-white transition-[box-shadow] duration-150 focus-visible:z-10 active:scale-[0.99] md:grid-cols-[minmax(280px,1fr)_minmax(300px,auto)_115px_72px]"
             >
-              <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)}&kind=thumbnail&v=2)` }} />
+              <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)}&kind=splash&v=3)` }} />
               <span className="absolute inset-0 bg-black/50" />
               <span
                 className="absolute inset-0"

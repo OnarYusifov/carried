@@ -53,7 +53,7 @@ export default function RankSim({ result }: { result: AnalysisResult }) {
                 href={`/match/${game.id}?${query}`}
                 className="group relative flex h-[90px] min-w-0 items-center overflow-hidden rounded-xl border border-white/20 pr-4 transition-transform active:scale-[0.96]"
               >
-                <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)}&kind=thumbnail&v=2)` }} />
+                <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(/api/map-image?name=${encodeURIComponent(game.map)}&kind=splash&v=3)` }} />
                 <span className="absolute inset-0 bg-black/55 transition-colors group-hover:bg-black/45" />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/api/agent-image?name=${encodeURIComponent(game.agent)}`} alt="" width={90} height={90} className="relative z-10 h-full w-[90px] shrink-0 object-cover" />

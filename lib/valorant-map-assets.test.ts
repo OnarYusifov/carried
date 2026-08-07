@@ -18,10 +18,6 @@ test("Summit requests keep splash and minimap assets distinct", () => {
     selectValorantMapImage([summit], "Summit", "minimap"),
     summit.displayIcon,
   );
-  assert.equal(
-    selectValorantMapImage([summit], "Summit", "thumbnail"),
-    summit.listViewIcon,
-  );
 });
 
 test("splash requests fall back to the list view art", () => {

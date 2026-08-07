@@ -6,7 +6,7 @@ export const GRADE_COLORS: Record<MatchGrade, string> = {
   S: "#FFBE17",
   A: "#35D99A",
   B: "#7C8CFF",
-  C: "#F5B942",
+  C: "#38bdf8",
   D: "#FF8FA3",
   F: "#9AA4B2",
 };
