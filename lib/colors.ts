@@ -21,3 +21,20 @@ export const BUCKETS: BucketMeta[] = [
 export const BUCKET_BY_KEY: Record<Bucket, BucketMeta> = Object.fromEntries(
   BUCKETS.map((b) => [b.key, b]),
 ) as Record<Bucket, BucketMeta>;
+
+const RANK_ACCENTS = [
+  ["radiant", "#F7D774"],
+  ["immortal", "#FF637D"],
+  ["ascendant", "#6AE2AF"],
+  ["diamond", "#A78BFA"],
+  ["platinum", "#5ED6D0"],
+  ["gold", "#F3C85B"],
+  ["silver", "#C8D3DF"],
+  ["bronze", "#C98B67"],
+  ["iron", "#A8B0BC"],
+] as const;
+
+export function rankAccentColor(rank: string): string {
+  const normalized = rank.toLowerCase();
+  return RANK_ACCENTS.find(([tier]) => normalized.includes(tier))?.[1] || "#9299A6";
+}

@@ -397,9 +397,9 @@ function VerdictSummary({ performance, verdict }: { performance: PerformanceDebu
   const below = performance.comparisons.filter((comparison) => comparison.vote === "below").length;
   const tied = performance.comparisons.length - above - below;
   const voteSummary = [
-    above ? `${above} above` : "",
-    below ? `${below} below` : "",
-    tied ? `${tied} tied` : "",
+    above ? `${above} ${above === 1 ? "metric casts" : "metrics cast"} +1` : "",
+    below ? `${below} ${below === 1 ? "metric casts" : "metrics cast"} −1` : "",
+    tied ? `${tied} ${tied === 1 ? "metric casts" : "metrics cast"} 0` : "",
   ].filter(Boolean).join(" · ");
 
   return (
@@ -415,66 +415,51 @@ function VerdictSummary({ performance, verdict }: { performance: PerformanceDebu
         </div>
         <div className="shrink-0 sm:text-right">
           <p className="text-sm font-semibold text-foreground">
-            Net metric vote <span className="tabular-nums" style={{ color: verdictMeta.hex }}>{signedInteger(performance.score)}</span>
+            Net model vote <span className="tabular-nums" style={{ color: verdictMeta.hex }}>{signedInteger(performance.score)}</span>
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">Range −4 to +4</p>
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border/30 sm:grid-cols-4" role="list" aria-label="Metric votes">
-        {performance.comparisons.map((comparison) => (
-          <div key={comparison.metric} role="listitem" className="flex min-h-12 items-center justify-between gap-2 bg-black/20 px-3 py-2">
-            <span className="truncate text-xs font-semibold text-foreground">{comparison.label}</span>
-            <span className={cn("shrink-0 text-xs font-extrabold tabular-nums", comparisonTone(comparison))}>
-              {signedInteger(comparison.vote_value)} {comparisonVoteLabel(comparison)}
-            </span>
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-xs leading-5 text-muted-foreground">
-        Each core metric contributes +1 above, −1 below, or 0 tied. The teammate benchmark blends the team average and median; an even 2–2 vote uses the combined size of the differences.
+      <p className="mt-4 text-xs leading-5 text-muted-foreground">
+        The model checks each metric against a vote threshold: +1 means your value met or exceeded it, while −1 means it did not. The vote is a tally, not the size of the gap. Each threshold blends the teammate average and median so one outlier carries less weight.
       </p>
 
       <div className="mt-5 overflow-hidden rounded-lg border border-border/30">
-        <div className="hidden grid-cols-[minmax(0,1fr)_5rem_9rem_5.5rem] gap-3 border-b border-border/30 bg-black/20 px-3 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
+        <div className="hidden grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_6.5rem] gap-2 border-b border-border/30 bg-black/20 px-3 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
           <span>Metric</span>
-          <span>Your match</span>
-          <span>Teammate benchmark</span>
-          <span className="text-right">Vote</span>
+          <span>Yours</span>
+          <span>Team average</span>
+          <span>Vote threshold</span>
+          <span className="text-right">Model vote</span>
         </div>
         {performance.comparisons.map((comparison) => (
           <div
             key={comparison.metric}
-            className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-b border-border/30 px-3 py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_5.5rem] sm:items-center sm:gap-3"
+            className="grid grid-cols-3 gap-x-3 gap-y-3 border-b border-border/30 px-3 py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_6.5rem] sm:items-center sm:gap-2"
           >
-            <div className="min-w-0">
+            <div className="col-span-2 min-w-0 sm:col-span-1">
               <p className="text-sm font-semibold text-foreground">{comparison.label}</p>
-              <p className={cn("mt-0.5 text-xs font-medium tabular-nums", comparisonTone(comparison))}>
-                {comparisonDifferenceLabel(comparison)}
+              <p className="mt-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {comparisonThresholdLabel(comparison)}
               </p>
             </div>
             <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">You</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Yours</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.value)}</p>
             </div>
-            <div className="col-start-2 row-start-2 text-right sm:col-start-3 sm:row-start-1 sm:text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Benchmark</p>
+            <div className="col-start-2 row-start-2 text-center sm:col-start-3 sm:row-start-1 sm:text-left">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Team average</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.teammate_mean)}</p>
+            </div>
+            <div className="col-start-3 row-start-2 text-right sm:col-start-4 sm:row-start-1 sm:text-left">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Threshold</p>
               <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.benchmark)}</p>
-              <p className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">
-                avg {comparisonValue(comparison, comparison.teammate_mean)} · med {comparisonValue(comparison, comparison.teammate_median)}
-              </p>
             </div>
             <span
-              className={cn(
-                "col-start-2 row-start-1 inline-flex min-h-7 items-center justify-center self-start justify-self-end rounded-md border px-2 text-xs font-extrabold sm:col-start-4 sm:row-start-1 sm:self-center",
-                comparison.vote === "above"
-                  ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
-                  : comparison.vote === "below"
-                    ? "border-rose-400/25 bg-rose-400/10 text-rose-300"
-                    : "border-border bg-muted/50 text-muted-foreground",
-              )}
+              className="col-start-3 row-start-1 inline-flex min-h-7 items-center justify-center self-start justify-self-end rounded-md border border-sky-400/25 bg-sky-400/10 px-2 text-xs font-extrabold text-sky-200 sm:col-start-5 sm:row-start-1 sm:self-center"
             >
-              {signedInteger(comparison.vote_value)} {comparisonVoteLabel(comparison)}
+              Model vote {signedInteger(comparison.vote_value)}
             </span>
           </div>
         ))}
@@ -672,23 +657,13 @@ function comparisonValue(comparison: MetricComparison, value: number) {
   return formatMetric(value);
 }
 
-function comparisonDifferenceLabel(comparison: MetricComparison) {
-  const difference = signedNumber(comparison.difference);
-  if (comparison.metric === "acs" || comparison.metric === "kd") return `${difference}% vs baseline`;
-  if (comparison.metric === "kast") return `${difference} pts vs baseline`;
-  return `${difference} DD/R vs baseline`;
-}
-
-function comparisonVoteLabel(comparison: MetricComparison) {
-  if (comparison.vote === "above") return "Above";
-  if (comparison.vote === "below") return "Below";
-  return "Tied";
-}
-
-function comparisonTone(comparison: MetricComparison) {
-  if (comparison.vote === "above") return "text-emerald-300";
-  if (comparison.vote === "below") return "text-rose-300";
-  return "text-muted-foreground";
+function comparisonThresholdLabel(comparison: MetricComparison) {
+  if (comparison.vote === "neutral") return "At the vote threshold";
+  const difference = formatMetric(Math.abs(comparison.difference));
+  const direction = comparison.vote === "above" ? "above" : "below";
+  if (comparison.metric === "acs" || comparison.metric === "kd") return `${difference}% ${direction} threshold`;
+  if (comparison.metric === "kast") return `${difference} pts ${direction} threshold`;
+  return `${difference} DD/R ${direction} threshold`;
 }
 
 function signedInteger(value: number) {

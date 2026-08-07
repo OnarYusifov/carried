@@ -3,6 +3,7 @@ import Donut from "@/components/Donut";
 import RankSim from "@/components/RankSim";
 import EloChart from "@/components/EloChart";
 import MatchHistory from "@/components/MatchHistory";
+import { rankAccentColor } from "@/lib/colors";
 
 export default function ProfileResults({ result }: { result: AnalysisResult }) {
   const [name, tag = ""] = result.riot.split("#");
@@ -13,6 +14,7 @@ export default function ProfileResults({ result }: { result: AnalysisResult }) {
     ? `/api/img?u=${encodeURIComponent(result.profile.card.small)}`
     : rankIcon;
   const rrProgress = Math.max(0, Math.min(100, result.rank.rr));
+  const rankAccent = rankAccentColor(result.rank.name);
 
   return (
     <section className="mt-5 space-y-5">
@@ -31,16 +33,24 @@ export default function ProfileResults({ result }: { result: AnalysisResult }) {
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex w-full min-w-0 items-center gap-3 sm:min-w-[260px] sm:max-w-[360px] sm:flex-1">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={rankIcon} alt={`${result.rank.name} rank icon`} width={56} height={56} className="size-14 object-contain" />
-          <div className="w-[200px]">
-            <div className="flex items-end justify-between gap-4 font-semibold text-[#6AE2AF]">
-              <span className="text-xl">{result.rank.name}</span>
-              <span className="tabular-data text-base">{result.rank.rr} RR</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-end justify-between gap-4 font-semibold" style={{ color: rankAccent }}>
+              <span className="truncate text-xl">{result.rank.name}</span>
+              <span className="tabular-data shrink-0 text-base">{result.rank.rr} RR</span>
             </div>
-            <div className="mt-1.5 flex h-[5px] w-full overflow-hidden bg-[#636363]">
-              <span className="h-full bg-[#6AE2AF]" style={{ width: `${rrProgress}%` }} />
+            <div
+              role="progressbar"
+              aria-label={`${result.rank.name} rank rating progress`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={rrProgress}
+              aria-valuetext={`${result.rank.rr} RR`}
+              className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-border/70"
+            >
+              <span className="block h-full rounded-full" style={{ width: `${rrProgress}%`, backgroundColor: rankAccent }} />
             </div>
             <div className="mt-1 flex justify-between text-sm text-white/50">
               <span className="tabular-data">{result.totals.winrate}% WR</span>
