@@ -1,26 +1,52 @@
 import { NextRequest } from "next/server";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  fetchValorantAsset,
+  imageAssetResponse,
+  VALORANT_CATALOG_REVALIDATE_SECONDS,
+} from "@/lib/valorant-assets";
+import {
+  selectValorantMapImage,
+  type ValorantMapAsset,
+} from "@/lib/valorant-map-assets";
 
 export const runtime = "nodejs";
 
+type MapImageKind = "minimap" | "splash" | "thumbnail";
+
 export async function GET(req: NextRequest) {
   const name = req.nextUrl.searchParams.get("name")?.trim().toLowerCase();
-  const kind = req.nextUrl.searchParams.get("kind") === "minimap" ? "minimap" : "splash";
+  const requestedKind = req.nextUrl.searchParams.get("kind");
+  const kind: MapImageKind = requestedKind === "minimap"
+    ? "minimap"
+    : requestedKind === "splash"
+      ? "splash"
+      : "thumbnail";
   if (!name) return new Response("not found", { status: 404 });
-  if (name === "summit") return Response.redirect(new URL("/maps/summit.png", req.url), 307);
 
   try {
-    const response = await fetch("https://valorant-api.com/v1/maps", { next: { revalidate: 86400 } });
-    if (!response.ok) return new Response("not found", { status: 404 });
-    const body = await response.json();
-    const map = body?.data?.find((item: { displayName?: string }) => item.displayName?.toLowerCase() === name);
-    const image = kind === "minimap" ? map?.displayIcon : map?.splash || map?.listViewIcon;
-    if (typeof image !== "string" || !image.startsWith("https://media.valorant-api.com/")) return new Response("not found", { status: 404 });
-    const asset = await fetch(image, { next: { revalidate: 86400 } });
-    if (!asset.ok) return new Response("not found", { status: 404 });
-    return new Response(await asset.arrayBuffer(), {
-      headers: { "Content-Type": asset.headers.get("content-type") || "image/png", "Cache-Control": "public, max-age=86400, immutable" },
+    const response = await fetch("https://valorant-api.com/v1/maps", {
+      next: { revalidate: VALORANT_CATALOG_REVALIDATE_SECONDS },
     });
+    if (!response.ok) return await summitFallback(name, kind) || new Response("not found", { status: 404 });
+    const body = await response.json() as { data?: ValorantMapAsset[] };
+    const image = selectValorantMapImage(body.data || [], name, kind);
+    const asset = image ? await fetchValorantAsset(image) : null;
+    return asset || await summitFallback(name, kind) || new Response("not found", { status: 404 });
   } catch {
-    return new Response("error", { status: 502 });
+    return await summitFallback(name, kind) || new Response("error", { status: 502 });
+  }
+}
+
+async function summitFallback(name: string, kind: MapImageKind): Promise<Response | null> {
+  if (name !== "summit" || kind === "minimap") return null;
+
+  try {
+    const file = await readFile(join(process.cwd(), "public", "maps", "summit.png"));
+    const body = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+    return imageAssetResponse(body, "image/png");
+  } catch {
+    return null;
   }
 }

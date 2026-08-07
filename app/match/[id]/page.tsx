@@ -8,13 +8,13 @@ import {
   ArrowLeft,
   ChevronDown,
   CircleAlert,
-  Database,
   LockKeyhole,
   ShieldCheck,
 } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import { useAuthState } from "@/components/AuthStateProvider";
 import { MatchReplayDialog } from "@/components/ReplayContribution";
+import Tooltip from "@/components/Tooltip";
 import {
   REPLAY_TABS,
   ReplayMetricView,
@@ -231,7 +231,6 @@ function MatchInner() {
             player={selectedPlayer}
             verdict={data.bucket}
             performance={selectedPlayer.is_me ? data.performance : null}
-            coverage={coverage}
           />
         )}
         {domain === "rounds" && <RoundEvidenceView data={data} roundNumber={selectedRound} report={report} />}
@@ -293,7 +292,7 @@ function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage
         <div className="h-full min-h-20 overflow-hidden rounded-lg bg-sky-400/10 md:rounded-none">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={`/api/map-image?name=${encodeURIComponent(data.map)}`}
+            src={`/api/map-image?name=${encodeURIComponent(data.map)}&kind=thumbnail&v=2`}
             alt=""
             width="208"
             height="128"
@@ -335,11 +334,10 @@ function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage
   );
 }
 
-function PlayerLedger({ player, verdict, performance, coverage }: {
+function PlayerLedger({ player, verdict, performance }: {
   player: MatchPlayer;
   verdict: MatchDetail["bucket"];
   performance: PerformanceDebug | null;
-  coverage: Coverage;
 }) {
   if (!player) return null;
   const verdictMeta = BUCKET_BY_KEY[verdict];
@@ -377,16 +375,6 @@ function PlayerLedger({ player, verdict, performance, coverage }: {
         </div>
         {performance && <VerdictSummary performance={performance} verdict={verdict} />}
       </div>
-
-      <div className="flex flex-col gap-1.5 border-t border-border/30 px-4 py-3 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <span>K/D/A {player.kills}/{player.deaths}/{player.assists} · HS {formatMetric(player.hs)}% · Riot Match API</span>
-        {coverage.available && (
-          <span className="flex items-center gap-1.5 text-sky-300">
-            <Database aria-hidden="true" className="size-3.5" />
-            Replay evidence ready
-          </span>
-        )}
-      </div>
     </section>
   );
 }
@@ -396,73 +384,95 @@ function VerdictSummary({ performance, verdict }: { performance: PerformanceDebu
   const above = performance.comparisons.filter((comparison) => comparison.vote === "above").length;
   const below = performance.comparisons.filter((comparison) => comparison.vote === "below").length;
   const tied = performance.comparisons.length - above - below;
-  const voteSummary = [
-    above ? `${above} ${above === 1 ? "metric casts" : "metrics cast"} +1` : "",
-    below ? `${below} ${below === 1 ? "metric casts" : "metrics cast"} −1` : "",
-    tied ? `${tied} ${tied === 1 ? "metric casts" : "metrics cast"} 0` : "",
+  const thresholdSummary = [
+    above ? `${above} cleared` : "",
+    below ? `${below} missed` : "",
+    tied ? `${tied} neutral` : "",
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className="mt-5 border-t border-border/30 pt-5" aria-label="Four-metric match verdict">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+    <div className="-mx-4 -mb-4 mt-5 border-t border-border/40 sm:-mx-5 sm:-mb-5" aria-label="Four-metric match verdict">
+      <div
+        className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-5"
+        style={{ backgroundColor: `${verdictMeta.hex}12` }}
+      >
         <div className="min-w-0">
           <h3 className="text-2xl font-extrabold leading-8 tracking-[-0.02em]">
             Your verdict: <span style={{ color: verdictMeta.hex }}>{verdictMeta.label}</span>
           </h3>
-          <p className="mt-1 max-w-xl text-sm leading-5 text-muted-foreground">
-            {voteSummary} across four core metrics. {verdictMeta.blurb}.
+          <p className="mt-1 max-w-xl text-sm leading-5 text-foreground/75">
+            {verdictMeta.blurb}. Threshold result across four core metrics: {thresholdSummary}.
           </p>
         </div>
-        <div className="shrink-0 sm:text-right">
-          <p className="text-sm font-semibold text-foreground">
-            Net model vote <span className="tabular-nums" style={{ color: verdictMeta.hex }}>{signedInteger(performance.score)}</span>
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">Range −4 to +4</p>
+        <div className="flex shrink-0 items-center gap-1 sm:justify-end">
+          <div className="sm:text-right">
+            <p className="text-2xl font-extrabold leading-7 tabular-nums" style={{ color: verdictMeta.hex }}>
+              {signedInteger(performance.score)}
+            </p>
+            <p className="text-xs font-semibold text-foreground/70">Vote total · −4 to +4</p>
+          </div>
+          <Tooltip
+            ariaLabel="How verdict voting works"
+            text="Each metric is checked against a vote threshold. +1 means your value met or exceeded it; −1 means it did not. The tally does not measure the size of the gap. Thresholds blend the teammate average and median so one outlier carries less weight."
+          />
         </div>
       </div>
 
-      <p className="mt-4 text-xs leading-5 text-muted-foreground">
-        The model checks each metric against a vote threshold: +1 means your value met or exceeded it, while −1 means it did not. The vote is a tally, not the size of the gap. Each threshold blends the teammate average and median so one outlier carries less weight.
-      </p>
-
-      <div className="mt-5 overflow-hidden rounded-lg border border-border/30">
-        <div className="hidden grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_6.5rem] gap-2 border-b border-border/30 bg-black/20 px-3 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
+      <div>
+        <div className="hidden grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_3rem] gap-2 border-y border-border/30 bg-black/15 px-4 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid sm:px-5">
           <span>Metric</span>
           <span>Yours</span>
           <span>Team average</span>
           <span>Vote threshold</span>
-          <span className="text-right">Model vote</span>
+          <span className="text-right">Vote</span>
         </div>
-        {performance.comparisons.map((comparison) => (
-          <div
-            key={comparison.metric}
-            className="grid grid-cols-3 gap-x-3 gap-y-3 border-b border-border/30 px-3 py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_6.5rem] sm:items-center sm:gap-2"
-          >
-            <div className="col-span-2 min-w-0 sm:col-span-1">
-              <p className="text-sm font-semibold text-foreground">{comparison.label}</p>
-              <p className="mt-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-                {comparisonThresholdLabel(comparison)}
-              </p>
-            </div>
-            <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Yours</p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.value)}</p>
-            </div>
-            <div className="col-start-2 row-start-2 text-center sm:col-start-3 sm:row-start-1 sm:text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Team average</p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.teammate_mean)}</p>
-            </div>
-            <div className="col-start-3 row-start-2 text-right sm:col-start-4 sm:row-start-1 sm:text-left">
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Threshold</p>
-              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.benchmark)}</p>
-            </div>
-            <span
-              className="col-start-3 row-start-1 inline-flex min-h-7 items-center justify-center self-start justify-self-end rounded-md border border-sky-400/25 bg-sky-400/10 px-2 text-xs font-extrabold text-sky-200 sm:col-start-5 sm:row-start-1 sm:self-center"
+        {performance.comparisons.map((comparison) => {
+          const voteTone = comparison.vote === "above"
+            ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
+            : comparison.vote === "below"
+              ? "border-rose-400/25 bg-rose-400/10 text-rose-200"
+              : "border-white/15 bg-white/[0.06] text-foreground/75";
+          const relationTone = comparison.vote === "above"
+            ? "text-emerald-300"
+            : comparison.vote === "below"
+              ? "text-rose-300"
+              : "text-muted-foreground";
+
+          return (
+            <div
+              key={comparison.metric}
+              className="grid grid-cols-3 gap-x-3 gap-y-3 border-b border-border/30 px-4 py-3.5 last:border-0 sm:grid-cols-[minmax(0,1fr)_4.25rem_6rem_5.25rem_3rem] sm:items-center sm:gap-2 sm:px-5"
             >
-              Model vote {signedInteger(comparison.vote_value)}
-            </span>
-          </div>
-        ))}
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <p className="text-sm font-semibold text-foreground">{comparison.label}</p>
+                <p className={cn("mt-0.5 text-xs font-semibold tabular-nums", relationTone)}>
+                  {comparisonThresholdLabel(comparison)}
+                </p>
+              </div>
+              <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Yours</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.value)}</p>
+              </div>
+              <div className="col-start-2 row-start-2 text-center sm:col-start-3 sm:row-start-1 sm:text-left">
+                <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Team average</p>
+                <p className="mt-0.5 text-sm font-semibold text-foreground/75 tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.teammate_mean)}</p>
+              </div>
+              <div className="col-start-3 row-start-2 text-right sm:col-start-4 sm:row-start-1 sm:text-left">
+                <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Threshold</p>
+                <p className="mt-0.5 text-sm font-semibold text-foreground/75 tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.benchmark)}</p>
+              </div>
+              <span
+                aria-label={`Model vote ${signedInteger(comparison.vote_value)}`}
+                className={cn(
+                  "col-start-3 row-start-1 inline-flex size-8 items-center justify-center self-start justify-self-end rounded-md border text-xs font-extrabold tabular-nums sm:col-start-5 sm:row-start-1 sm:self-center",
+                  voteTone,
+                )}
+              >
+                {signedInteger(comparison.vote_value)}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -471,6 +481,12 @@ function VerdictSummary({ performance, verdict }: { performance: PerformanceDebu
 function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected: number; onSelect: (index: number) => void }) {
   const indexed = data.players.map((player, index) => ({ player, index }));
   const [myRounds, opponentRounds] = scoreParts(data.score);
+  const playerNameCharacters = Math.max(
+    6,
+    ...data.players.map((player) => Math.min(16, Array.from(player.name || "Hidden").length)),
+  );
+  const playerColumnWidth = `calc(${playerNameCharacters}ch + 3.75rem)`;
+  const scoreboardWidth = `calc(${playerNameCharacters}ch + 37rem)`;
 
   return (
     <section aria-labelledby="scoreboard-title" className="min-w-0 overflow-hidden rounded-xl border border-border/40 bg-card">
@@ -491,8 +507,17 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
               <h3>{teamLabel} · {outcome}</h3>
               <span className="text-lg tabular-nums">{ally ? myRounds : opponentRounds}</span>
             </div>
-            <Table className="min-w-[42rem] text-xs">
-              <TableCaption className="sr-only">Select a player name to inspect their match statistics.</TableCaption>
+            <Table className="table-fixed text-xs" style={{ width: scoreboardWidth, minWidth: "100%" }}>
+              <colgroup>
+                <col style={{ width: playerColumnWidth }} />
+                <col style={{ width: "7rem" }} />
+                <col style={{ width: "4rem" }} />
+                <col style={{ width: "4.75rem" }} />
+                <col style={{ width: "4rem" }} />
+                <col style={{ width: "4.5rem" }} />
+                <col style={{ width: "4rem" }} />
+              </colgroup>
+              <TableCaption className="sr-only">Select any player row to inspect their match statistics.</TableCaption>
               <TableHeader>
                 <TableRow className="border-border/30 hover:bg-transparent">
                   <TableHead className="h-9 px-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">Player</TableHead>
@@ -500,6 +525,7 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">K/D</TableHead>
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">DD/R</TableHead>
                   <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">ACS</TableHead>
+                  <TableHead className="h-9 px-2 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">KAST</TableHead>
                   <TableHead className="h-9 px-3 text-right text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">HS%</TableHead>
                 </TableRow>
               </TableHeader>
@@ -507,29 +533,40 @@ function Scoreboard({ data, selected, onSelect }: { data: MatchDetail; selected:
                 {sidePlayers.map(({ player, index }) => {
                   const playerLabel = player.name ? `${player.name}#${player.tag || "?"}` : "Hidden player";
                   return (
-                    <TableRow key={`${player.name}-${index}`} data-state={selected === index ? "selected" : undefined} className="h-12 border-border/30 data-[state=selected]:bg-sky-400/[0.08]">
+                    <TableRow
+                      key={`${player.name}-${index}`}
+                      tabIndex={0}
+                      aria-label={`Inspect ${playerLabel}`}
+                      aria-current={selected === index ? "true" : undefined}
+                      data-state={selected === index ? "selected" : undefined}
+                      onClick={() => onSelect(index)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onSelect(index);
+                        }
+                      }}
+                      className="h-12 cursor-pointer border-border/30 outline-none hover:bg-white/[0.04] focus-visible:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-400 data-[state=selected]:bg-sky-400/[0.08]"
+                    >
                       <TableCell className="px-3 py-0">
-                        <button
-                          type="button"
-                          aria-pressed={selected === index}
-                          aria-label={`Inspect ${playerLabel}`}
-                          onClick={() => onSelect(index)}
-                          className="flex min-h-11 min-w-0 items-center gap-2 rounded-md text-left"
-                        >
+                        <div className="flex min-h-11 min-w-0 items-center gap-2 text-left">
                           <AgentMark agent={player.agent} icon={player.agent_icon} small />
                           <span className="min-w-0">
-                            <span className="block max-w-36 truncate font-semibold text-foreground">
+                            <span className="block truncate font-semibold text-foreground" style={{ maxWidth: `${playerNameCharacters}ch` }} title={playerLabel}>
                               {player.name || "Hidden"}
                               {player.is_me && <span className="ml-1 text-xs text-sky-300">You</span>}
                             </span>
-                            <span className="block text-xs text-muted-foreground">{player.agent}</span>
+                            <span className="block truncate text-xs text-muted-foreground" title={[player.agent, player.rank].filter(Boolean).join(" · ")}>
+                              {player.agent}{player.rank ? ` · ${player.rank}` : ""}
+                            </span>
                           </span>
-                        </button>
+                        </div>
                       </TableCell>
                       <TableCell className="px-2 text-right font-semibold tabular-nums">{player.kills} / {player.deaths} / {player.assists}</TableCell>
                       <TableCell className="px-2 text-right tabular-nums text-foreground/80">{player.kd.toFixed(2)}</TableCell>
                       <TableCell className={cn("px-2 text-right font-medium tabular-nums", player.damage_delta > 0 ? "text-emerald-300" : player.damage_delta < 0 ? "text-rose-300" : "text-muted-foreground")}>{signedNumber(player.damage_delta)}</TableCell>
                       <TableCell className="px-2 text-right font-bold tabular-nums">{formatMetric(player.acs)}</TableCell>
+                      <TableCell className="px-2 text-right tabular-nums text-foreground/80">{formatMetric(player.kast)}%</TableCell>
                       <TableCell className="px-3 text-right tabular-nums text-foreground/80">{formatMetric(player.hs)}%</TableCell>
                     </TableRow>
                   );

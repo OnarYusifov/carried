@@ -21,7 +21,7 @@ export default function Replay2DViewer({ map, roundNumber, report }: { map: stri
       <div className="grid lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="relative aspect-[16/10] min-h-72 overflow-hidden bg-[#0b1016]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/api/map-image?name=${encodeURIComponent(map)}&kind=minimap`} alt={`${map} minimap`} className="size-full object-contain p-6 opacity-55 saturate-50" />
+          <img src={`/api/map-image?name=${encodeURIComponent(map)}&kind=minimap&v=2`} alt={`${map} minimap`} className="size-full object-contain p-6 opacity-55 saturate-50" />
           <div className="absolute inset-0 bg-black/25" />
           {frame?.players.map((player, index) => (
             <span
