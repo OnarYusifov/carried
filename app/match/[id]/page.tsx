@@ -5,20 +5,12 @@ import dynamic from "next/dynamic";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import {
-  Activity,
   ArrowLeft,
-  CheckCircle2,
+  ChevronDown,
   CircleAlert,
-  CircleDollarSign,
-  Clock3,
-  Crosshair,
   Database,
-  Flag,
-  Footprints,
   LockKeyhole,
   ShieldCheck,
-  Swords,
-  Zap,
 } from "lucide-react";
 import AppHeader from "@/components/AppHeader";
 import { useAuthState } from "@/components/AuthStateProvider";
@@ -45,7 +37,7 @@ import {
 } from "@/components/ui/table";
 import { BUCKET_BY_KEY } from "@/lib/colors";
 import { cn } from "@/lib/utils";
-import type { MatchDetail, MatchPlayer } from "@/lib/types";
+import type { MatchDetail, MatchPlayer, MetricComparison, PerformanceDebug } from "@/lib/types";
 
 const Replay2DViewer = dynamic(() => import("@/components/replay/Replay2DViewer"), {
   loading: () => <Card><CardContent className="flex min-h-72 items-center justify-center text-sm text-muted-foreground">Loading replay viewer…</CardContent></Card>,
@@ -56,7 +48,6 @@ const emptyCoverage: Coverage = {
   routed: 0, processing: 0, failed: 0, unsupported: 0,
 };
 
-type LegacyDomain = "Overview" | "Combat" | "Aim" | "Movement" | "Economy" | "Utility" | "Duels" | "Rounds";
 type Coverage = {
   available: boolean;
   uploads: number;
@@ -66,13 +57,6 @@ type Coverage = {
   processing: number;
   failed: number;
   unsupported: number;
-};
-type DomainRow = {
-  domain: Exclude<LegacyDomain, "Overview">;
-  icon: React.ReactNode;
-  summary: string;
-  detail: string;
-  available: boolean;
 };
 
 export default function MatchPage() {
@@ -237,10 +221,19 @@ function MatchInner() {
           ))}
         </div>
       </nav>
-      <RoundEvidenceRail data={data} selectedRound={selectedRound} onSelect={chooseRound} />
+      {(domain === "rounds" || domain === "2d-replay") && (
+        <RoundEvidenceRail data={data} selectedRound={selectedRound} onSelect={chooseRound} />
+      )}
 
       <div className="mt-4 grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(31rem,.94fr)_minmax(39rem,1.06fr)]">
-        {domain === "overview" && <PlayerLedger player={selectedPlayer} verdict={data.bucket} activeDomain="Overview" coverage={coverage} />}
+        {domain === "overview" && (
+          <PlayerLedger
+            player={selectedPlayer}
+            verdict={data.bucket}
+            performance={selectedPlayer.is_me ? data.performance : null}
+            coverage={coverage}
+          />
+        )}
         {domain === "rounds" && <RoundEvidenceView data={data} roundNumber={selectedRound} report={report} />}
         {domain === "2d-replay" && <Replay2DViewer map={data.map} roundNumber={selectedRound} report={report} />}
         {!["overview", "rounds", "2d-replay"].includes(domain) && (
@@ -323,7 +316,10 @@ function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage
         </div>
         <div className="col-span-3 flex min-w-0 items-center justify-between gap-3 border-t border-border/30 pt-3 md:col-span-1 md:justify-end md:border-0 md:pt-0">
           <div className="min-w-0 text-left md:text-right">
-            <p className="truncate text-xs font-semibold" style={{ color: bucket.hex }}>{bucket.label}</p>
+            <p className="truncate text-xs font-semibold">
+              <span className="text-muted-foreground">Your verdict · </span>
+              <span style={{ color: bucket.hex }}>{bucket.label}</span>
+            </p>
             <p className="mt-1 truncate text-xs font-medium text-muted-foreground">
               {coverage.ready
                 ? `${coverage.ready} replay report${coverage.ready === 1 ? "" : "s"} ready`
@@ -339,49 +335,27 @@ function MatchHeader({ data, coverage }: { data: MatchDetail; coverage: Coverage
   );
 }
 
-function PlayerLedger({ player, verdict, activeDomain, coverage }: {
+function PlayerLedger({ player, verdict, performance, coverage }: {
   player: MatchPlayer;
   verdict: MatchDetail["bucket"];
-  activeDomain: LegacyDomain;
+  performance: PerformanceDebug | null;
   coverage: Coverage;
 }) {
   if (!player) return null;
   const verdictMeta = BUCKET_BY_KEY[verdict];
   const playerLabel = player.name ? `${player.name}#${player.tag || "?"}` : "Hidden player";
-  const rows: DomainRow[] = [
-    {
-      domain: "Combat",
-      icon: <Activity aria-hidden="true" />,
-      summary: `${player.kills} / ${player.deaths} / ${player.assists} · ${signedNumber(player.damage_delta)} DD/R`,
-      detail: "Kills, deaths, assists, damage delta, ACS, and KAST from the Riot Match API.",
-      available: true,
-    },
-    {
-      domain: "Aim",
-      icon: <Crosshair aria-hidden="true" />,
-      summary: "Replay analysis not released",
-      detail: `The Match API reports ${player.hs}% headshots. Accuracy, tracking, and shot-error facts need reviewed replay extraction.`,
-      available: false,
-    },
-    { domain: "Movement", icon: <Footprints aria-hidden="true" />, summary: "Replay analysis not released", detail: "Movement timing and pathing facts need reviewed replay extraction.", available: false },
-    { domain: "Economy", icon: <CircleDollarSign aria-hidden="true" />, summary: "Replay analysis not released", detail: "Purchase, save-round, and buy-timing facts need reviewed replay extraction.", available: false },
-    { domain: "Utility", icon: <Zap aria-hidden="true" />, summary: "Replay analysis not released", detail: "Ability timing, affected targets, and utility value need reviewed replay extraction.", available: false },
-    { domain: "Duels", icon: <Swords aria-hidden="true" />, summary: "Replay analysis not released", detail: "Opening, trade, and retake facts need reviewed replay extraction.", available: false },
-    { domain: "Rounds", icon: <Flag aria-hidden="true" />, summary: "Replay analysis not released", detail: "Round impact, retake, and clutch facts need reviewed replay extraction.", available: false },
-  ];
-  const visibleRows = activeDomain === "Overview" ? rows : rows.filter((row) => row.domain === activeDomain);
 
   return (
     <section id="selected-player-ledger" aria-labelledby="selected-player-title" className="overflow-hidden rounded-xl border border-border/40 bg-card">
-      <div className="border-b border-border/30 p-4">
-        <div className="flex items-center gap-4">
+      <div className="p-4 sm:p-5">
+        <div className="flex items-center gap-4 sm:gap-5">
           <AgentMark agent={player.agent} icon={player.agent_icon} featured />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="selected-player-title" className="min-w-0 truncate text-xl font-extrabold leading-7 tracking-[-0.02em]">
                 {playerLabel}
               </h2>
-              {player.is_me && (
+              {player.is_me && !performance && (
                 <span
                   className="inline-flex min-h-7 items-center rounded-md border px-2.5 text-xs font-extrabold uppercase tracking-[0.06em]"
                   style={{ color: verdictMeta.hex, borderColor: `${verdictMeta.hex}55`, backgroundColor: `${verdictMeta.hex}14` }}
@@ -391,61 +365,121 @@ function PlayerLedger({ player, verdict, activeDomain, coverage }: {
               )}
             </div>
             <p className="mt-1 text-sm leading-5 text-muted-foreground">{player.agent}{player.rank ? ` · ${player.rank}` : ""}</p>
-            <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-              <MiniStat label="ACS" value={formatMetric(player.acs)} />
-              <MiniStat label="K/D" value={player.kd.toFixed(2)} />
-              <MiniStat label="DD/R" value={signedNumber(player.damage_delta)} />
-              <MiniStat label="KAST" value={`${formatMetric(player.kast)}%`} />
-            </div>
+            {!performance && (
+              <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+                <MiniStat label="ACS" value={formatMetric(player.acs)} />
+                <MiniStat label="K/D" value={player.kd.toFixed(2)} />
+                <MiniStat label="DD/R" value={signedNumber(player.damage_delta)} />
+                <MiniStat label="KAST" value={`${formatMetric(player.kast)}%`} />
+              </div>
+            )}
           </div>
         </div>
-        <div className="mt-4 flex flex-col gap-2 border-t border-border/30 pt-3 text-xs font-medium sm:flex-row sm:items-center sm:justify-between">
-          <span className="flex items-center gap-1.5 text-emerald-300">
-            <CheckCircle2 aria-hidden="true" className="size-3.5" />
-            {player.is_me ? `${verdictMeta.label}: four-stat teammate comparison` : "Combat data available"}
+        {performance && <VerdictSummary performance={performance} verdict={verdict} />}
+      </div>
+
+      <div className="flex flex-col gap-1.5 border-t border-border/30 px-4 py-3 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <span>K/D/A {player.kills}/{player.deaths}/{player.assists} · HS {formatMetric(player.hs)}% · Riot Match API</span>
+        {coverage.available && (
+          <span className="flex items-center gap-1.5 text-sky-300">
+            <Database aria-hidden="true" className="size-3.5" />
+            Replay evidence ready
           </span>
-          <span className="text-muted-foreground">K/D/A {player.kills}/{player.deaths}/{player.assists} · HS {formatMetric(player.hs)}% · Riot Match API</span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function VerdictSummary({ performance, verdict }: { performance: PerformanceDebug; verdict: MatchDetail["bucket"] }) {
+  const verdictMeta = BUCKET_BY_KEY[verdict];
+  const above = performance.comparisons.filter((comparison) => comparison.vote === "above").length;
+  const below = performance.comparisons.filter((comparison) => comparison.vote === "below").length;
+  const tied = performance.comparisons.length - above - below;
+  const voteSummary = [
+    above ? `${above} above` : "",
+    below ? `${below} below` : "",
+    tied ? `${tied} tied` : "",
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div className="mt-5 border-t border-border/30 pt-5" aria-label="Four-metric match verdict">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <h3 className="text-2xl font-extrabold leading-8 tracking-[-0.02em]">
+            Your verdict: <span style={{ color: verdictMeta.hex }}>{verdictMeta.label}</span>
+          </h3>
+          <p className="mt-1 max-w-xl text-sm leading-5 text-muted-foreground">
+            {voteSummary} across four core metrics. {verdictMeta.blurb}.
+          </p>
+        </div>
+        <div className="shrink-0 sm:text-right">
+          <p className="text-sm font-semibold text-foreground">
+            Net metric vote <span className="tabular-nums" style={{ color: verdictMeta.hex }}>{signedInteger(performance.score)}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">Range −4 to +4</p>
         </div>
       </div>
 
-      <div>
-        {visibleRows.map((row) => {
-          const active = activeDomain === row.domain;
-          return (
-            <div
-              key={row.domain}
+      <div className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border/30 sm:grid-cols-4" role="list" aria-label="Metric votes">
+        {performance.comparisons.map((comparison) => (
+          <div key={comparison.metric} role="listitem" className="flex min-h-12 items-center justify-between gap-2 bg-black/20 px-3 py-2">
+            <span className="truncate text-xs font-semibold text-foreground">{comparison.label}</span>
+            <span className={cn("shrink-0 text-xs font-extrabold tabular-nums", comparisonTone(comparison))}>
+              {signedInteger(comparison.vote_value)} {comparisonVoteLabel(comparison)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
+        Each core metric contributes +1 above, −1 below, or 0 tied. The teammate benchmark blends the team average and median; an even 2–2 vote uses the combined size of the differences.
+      </p>
+
+      <div className="mt-5 overflow-hidden rounded-lg border border-border/30">
+        <div className="hidden grid-cols-[minmax(0,1fr)_5rem_9rem_5.5rem] gap-3 border-b border-border/30 bg-black/20 px-3 py-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
+          <span>Metric</span>
+          <span>Your match</span>
+          <span>Teammate benchmark</span>
+          <span className="text-right">Vote</span>
+        </div>
+        {performance.comparisons.map((comparison) => (
+          <div
+            key={comparison.metric}
+            className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-3 border-b border-border/30 px-3 py-3 last:border-0 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_5.5rem] sm:items-center sm:gap-3"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-foreground">{comparison.label}</p>
+              <p className={cn("mt-0.5 text-xs font-medium tabular-nums", comparisonTone(comparison))}>
+                {comparisonDifferenceLabel(comparison)}
+              </p>
+            </div>
+            <div className="col-start-1 row-start-2 sm:col-start-2 sm:row-start-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">You</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.value)}</p>
+            </div>
+            <div className="col-start-2 row-start-2 text-right sm:col-start-3 sm:row-start-1 sm:text-left">
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:sr-only">Benchmark</p>
+              <p className="mt-0.5 text-sm font-bold tabular-nums sm:mt-0">{comparisonValue(comparison, comparison.benchmark)}</p>
+              <p className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">
+                avg {comparisonValue(comparison, comparison.teammate_mean)} · med {comparisonValue(comparison, comparison.teammate_median)}
+              </p>
+            </div>
+            <span
               className={cn(
-                "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 border-b border-border/30 px-4 py-4 last:border-0 sm:grid-cols-[7.5rem_minmax(0,1fr)_8.5rem] sm:items-center",
-                active && "bg-sky-400/[0.055]",
+                "col-start-2 row-start-1 inline-flex min-h-7 items-center justify-center self-start justify-self-end rounded-md border px-2 text-xs font-extrabold sm:col-start-4 sm:row-start-1 sm:self-center",
+                comparison.vote === "above"
+                  ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
+                  : comparison.vote === "below"
+                    ? "border-rose-400/25 bg-rose-400/10 text-rose-300"
+                    : "border-border bg-muted/50 text-muted-foreground",
               )}
             >
-              <div className={cn("flex items-center gap-2 text-sm font-semibold", row.available ? "text-emerald-300" : "text-amber-300", "[&_svg]:size-4.5")}>
-                {row.icon}
-                <span className="text-foreground">{row.domain}</span>
-              </div>
-              <div className="col-span-2 min-w-0 sm:col-span-1">
-                <p className={cn("text-sm font-semibold leading-5", row.available ? "text-foreground" : "text-amber-300")}>{row.summary}</p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">{row.detail}</p>
-              </div>
-              <div className="col-start-2 row-start-1 flex items-center justify-end gap-1.5 text-xs font-semibold sm:col-start-auto sm:row-start-auto">
-                {row.available ? (
-                  <><CheckCircle2 aria-hidden="true" className="size-3.5 text-emerald-300" /><span className="text-emerald-300">Verified</span></>
-                ) : (
-                  <><Clock3 aria-hidden="true" className="size-3.5 text-amber-300" /><span className="text-amber-300">Not released</span></>
-                )}
-              </div>
-            </div>
-          );
-        })}
+              {signedInteger(comparison.vote_value)} {comparisonVoteLabel(comparison)}
+            </span>
+          </div>
+        ))}
       </div>
-
-      {coverage.available && (
-        <div className="flex items-center gap-2 border-t border-border/30 px-4 py-3 text-xs font-medium text-muted-foreground">
-          <Database aria-hidden="true" className="size-3.5 text-sky-300" />
-          Compact replay analysis is ready. Unsupported domains remain explicitly unavailable.
-        </div>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -529,56 +563,70 @@ function DataCoverage({ coverage, authenticated, returnPath }: {
   authenticated: boolean;
   returnPath: string;
 }) {
+  const replayStatus = coverage.ready
+    ? `${coverage.ready} replay report${coverage.ready === 1 ? "" : "s"} ready`
+    : coverage.retained
+      ? `${coverage.retained} raw replay${coverage.retained === 1 ? "" : "s"} retained`
+      : "No replay linked";
+
   return (
-    <section aria-labelledby="coverage-title" className="rounded-xl border border-border/40 bg-card p-4">
-      <h2 id="coverage-title" className="text-lg font-bold leading-6 tracking-[-0.01em]">Data coverage and sources</h2>
-      <p className="mt-1 text-sm leading-5 text-muted-foreground">What this report can verify today, and what remains unavailable.</p>
-      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_13rem]">
-        <div>
-          <div className="hidden grid-cols-[minmax(0,1fr)_7rem_9rem] border-b border-border/30 pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
-            <span>Category</span><span>Coverage</span><span>Source</span>
-          </div>
-          {coverageDomains.map((row) => {
-            const complete = row === "Combat";
-            return (
-              <div key={row} className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-border/30 py-2 text-xs last:border-0 sm:grid-cols-[minmax(0,1fr)_7rem_9rem] sm:py-0">
-                <span className="font-semibold text-foreground">{row}</span>
-                <span className={cn("flex items-center gap-1.5 font-medium", complete ? "text-emerald-300" : "text-amber-300")}>
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                  {complete ? "Complete" : "Unavailable"}
-                </span>
-                <span className="col-span-2 truncate text-muted-foreground sm:col-span-1">
-                  <span className="sm:hidden">Source: </span>{complete ? "Riot Match API" : "Reviewed replay required"}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="border-t border-border/30 pt-4 text-sm leading-6 text-muted-foreground lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-          <p>
+    <section aria-label="Data coverage and sources">
+      <details className="group overflow-hidden rounded-xl border border-border/40 bg-card">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-3">
+            <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-sky-300" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground">Data sources</span>
+              <span className="block truncate text-xs text-muted-foreground">Core match stats verified · {replayStatus}</span>
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
             {coverage.available
-              ? "A compact replay report is ready for this match. Only released, evidence-backed beta metrics are shown."
+              ? <Badge variant="success">Replay ready</Badge>
+              : coverage.retained > 0
+                ? <Badge variant="secondary">Awaiting analysis</Badge>
+                : <Badge variant="muted">API only</Badge>}
+            <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" />
+          </span>
+        </summary>
+
+        <div className="border-t border-border/30 px-4 py-4">
+          <p className="max-w-2xl text-sm leading-5 text-muted-foreground">
+            {coverage.available
+              ? "A compact replay report is ready. Only released, evidence-backed beta metrics appear in this match report."
               : coverage.retained
-                ? "A raw replay is retained and waiting for analysis."
-                : "Replay-derived facts are not available for this match. You can contribute a replay now."}
+                ? "A raw replay is retained and waiting for analysis. Riot Match API facts remain available while it processes."
+                : "Replay-derived facts are not available for this match. A contributed replay can add reviewed evidence later."}
           </p>
-          {!authenticated && (
-            <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-sky-300 transition-colors hover:text-sky-200">
-              <LockKeyhole aria-hidden="true" className="size-3.5" />
-              Log in to track uploads
-            </Link>
-          )}
+
+          <div className="mt-4 grid gap-x-6 sm:grid-cols-2">
+            {coverageDomains.map((row) => {
+              const complete = row === "Combat";
+              return (
+                <div key={row} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-t border-border/30 py-2.5 text-xs">
+                  <span className="font-semibold text-foreground">{row}</span>
+                  <span className={cn("font-semibold", complete ? "text-emerald-300" : "text-amber-300")}>
+                    {complete ? "Verified" : "Unavailable"}
+                  </span>
+                  <span className="col-span-2 mt-0.5 text-muted-foreground">
+                    {complete ? "Riot Match API" : "Reviewed replay required"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3 border-t border-border/30 pt-3 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span>Riot Match API facts are public. Replay facts appear only after extraction and review.</span>
+            {!authenticated && (
+              <Link href={`/login?next=${encodeURIComponent(returnPath)}`} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg text-sm font-semibold text-sky-300 transition-colors hover:text-sky-200">
+                <LockKeyhole aria-hidden="true" className="size-3.5" />
+                Log in to track uploads
+              </Link>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="mt-4 flex flex-col gap-2 border-t border-border/30 pt-3 text-xs font-medium text-muted-foreground sm:flex-row sm:items-center">
-        <span className="flex items-start gap-2">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-sky-300" />
-          Riot Match API facts are public. Replay facts appear only after extraction and review.
-        </span>
-        {coverage.available
-          ? <Badge variant="success"><Database aria-hidden="true" className="mr-1 size-3" /> Replay report ready</Badge>
-          : coverage.retained > 0 && <Badge variant="secondary"><Database aria-hidden="true" className="mr-1 size-3" /> Raw replay retained</Badge>}
-      </div>
+      </details>
     </section>
   );
 }
@@ -615,6 +663,36 @@ function MiniStat({ label, value }: { label: string; value: string }) {
       <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</p>
     </div>
   );
+}
+
+function comparisonValue(comparison: MetricComparison, value: number) {
+  if (comparison.metric === "kd") return value.toFixed(2);
+  if (comparison.metric === "kast") return `${formatMetric(value)}%`;
+  if (comparison.metric === "damage_delta") return signedNumber(value);
+  return formatMetric(value);
+}
+
+function comparisonDifferenceLabel(comparison: MetricComparison) {
+  const difference = signedNumber(comparison.difference);
+  if (comparison.metric === "acs" || comparison.metric === "kd") return `${difference}% vs baseline`;
+  if (comparison.metric === "kast") return `${difference} pts vs baseline`;
+  return `${difference} DD/R vs baseline`;
+}
+
+function comparisonVoteLabel(comparison: MetricComparison) {
+  if (comparison.vote === "above") return "Above";
+  if (comparison.vote === "below") return "Below";
+  return "Tied";
+}
+
+function comparisonTone(comparison: MetricComparison) {
+  if (comparison.vote === "above") return "text-emerald-300";
+  if (comparison.vote === "below") return "text-rose-300";
+  return "text-muted-foreground";
+}
+
+function signedInteger(value: number) {
+  return value > 0 ? `+${value}` : String(value);
 }
 
 function matchErrorMessage(error: unknown) {
