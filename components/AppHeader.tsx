@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, LogIn, Search, UploadCloud, UserRound } from "lucide-react";
+import { Gauge, LogIn, Radio, Search, UploadCloud, UserRound } from "lucide-react";
 import { useAuthState } from "@/components/AuthStateProvider";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,6 +13,7 @@ export default function AppHeader({ className }: { className?: string }) {
 
   const searchActive = pathname === "/" || pathname.startsWith("/profile/") || pathname.startsWith("/match/");
   const contributeActive = pathname.startsWith("/contribute");
+  const overlayActive = pathname.startsWith("/overlay");
   const accountActive = user ? pathname.startsWith("/account") : pathname.startsWith("/login") || pathname.startsWith("/register");
   const adminActive = pathname.startsWith("/admin/replay-lab");
 
@@ -37,6 +38,10 @@ export default function AppHeader({ className }: { className?: string }) {
         <Link href="/contribute" aria-label="Contribute replays" aria-current={contributeActive ? "page" : undefined} className={navLinkClass(contributeActive)}>
           <UploadCloud aria-hidden="true" className="size-4" />
           <span className="hidden sm:inline">Contribute</span>
+        </Link>
+        <Link href="/overlay" aria-label="Stream overlay" aria-current={overlayActive ? "page" : undefined} className={navLinkClass(overlayActive)}>
+          <Radio aria-hidden="true" className="size-4" />
+          <span className="hidden sm:inline">Overlay</span>
         </Link>
         {user && (user.role === "reviewer" || user.role === "admin") && (
           <Link href="/admin/replay-lab" aria-label="Replay lab" aria-current={adminActive ? "page" : undefined} className={navLinkClass(adminActive)}>
