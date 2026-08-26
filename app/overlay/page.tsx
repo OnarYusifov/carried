@@ -12,6 +12,7 @@ export default function OverlayPage() {
   const [riotId, setRiotId] = useState("yunar#leman");
   const [region, setRegion] = useState("eu");
   const [apiKey, setApiKey] = useState("");
+  const [style, setStyle] = useState("minimal");
   const [showStart, setShowStart] = useState(true);
   const [refreshInterval, setRefreshInterval] = useState("15");
   const [copied, setCopied] = useState(false);
@@ -29,10 +30,10 @@ export default function OverlayPage() {
   const generatedUrl = `${origin || "https://carried.trayb.az"}/overlay/render?region=${encodeURIComponent(
     region
   )}&name=${encodeURIComponent(parsedName)}&tag=${encodeURIComponent(parsedTag)}${
-    apiKey ? `&key=${encodeURIComponent(apiKey.trim())}` : ""
-  }${!showStart ? "&showStart=false" : ""}${
-    refreshInterval !== "15" ? `&interval=${refreshInterval}` : ""
-  }`;
+    style !== "minimal" ? `&style=${style}` : ""
+  }${apiKey ? `&key=${encodeURIComponent(apiKey.trim())}` : ""}${
+    !showStart ? "&showStart=false" : ""
+  }${refreshInterval !== "15" ? `&interval=${refreshInterval}` : ""}`;
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(generatedUrl);
@@ -63,10 +64,26 @@ export default function OverlayPage() {
                 <Radio className="size-4 text-primary" /> Overlay Generator
               </CardTitle>
               <CardDescription>
-                Customize your stream overlay settings and API parameters.
+                Customize your stream overlay style and API parameters.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="overlay-style" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
+                  Overlay Preset Style
+                </Label>
+                <select
+                  id="overlay-style"
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                  className="h-12 w-full rounded-lg border border-input bg-background/45 px-4 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 font-medium"
+                >
+                  <option value="minimal" className="bg-card text-foreground">Classic Minimal (Badge + RR + Session Start)</option>
+                  <option value="progress" className="bg-card text-foreground">Rank Progress & Winrate (Badge + RR Bar + WR%)</option>
+                  <option value="ledger" className="bg-card text-foreground">Carried Performance Ledger (Compact Verdicts)</option>
+                </select>
+              </div>
+
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <Label htmlFor="riot-id" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
@@ -147,18 +164,20 @@ export default function OverlayPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 pt-2">
-                <input
-                  type="checkbox"
-                  id="show-start"
-                  checked={showStart}
-                  onChange={(e) => setShowStart(e.target.checked)}
-                  className="size-4 rounded border-input bg-background/45 accent-primary"
-                />
-                <Label htmlFor="show-start" className="text-sm font-medium cursor-pointer text-foreground">
-                  Show Session Start RR comparison (<span className="text-muted-foreground">Start: XX RR</span>)
-                </Label>
-              </div>
+              {style === "minimal" && (
+                <div className="flex items-center gap-3 pt-2">
+                  <input
+                    type="checkbox"
+                    id="show-start"
+                    checked={showStart}
+                    onChange={(e) => setShowStart(e.target.checked)}
+                    className="size-4 rounded border-input bg-background/45 accent-primary"
+                  />
+                  <Label htmlFor="show-start" className="text-sm font-medium cursor-pointer text-foreground">
+                    Show Session Start RR comparison (<span className="text-muted-foreground">Start: XX RR</span>)
+                  </Label>
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -197,11 +216,11 @@ export default function OverlayPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground flex items-center gap-2">
-                <Monitor className="size-3.5" /> OBS Live Preview (700×160)
+                <Monitor className="size-3.5" /> OBS Live Preview ({style === "ledger" ? "480×160" : "700×160"})
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="relative rounded-lg border border-border/40 bg-black/70 overflow-hidden h-[150px] flex items-center justify-center">
+              <div className="relative rounded-lg border border-border/40 bg-black/70 overflow-hidden h-[160px] flex items-center justify-center">
                 <div className="w-[700px] h-[160px] origin-center scale-[0.48] sm:scale-[0.55] md:scale-[0.6] lg:scale-[0.5] xl:scale-[0.56] shrink-0 flex items-center justify-center">
                   <iframe
                     src={generatedUrl}
@@ -236,8 +255,8 @@ export default function OverlayPage() {
                   2
                 </span>
                 <div>
-                  <p className="font-semibold text-foreground">Set Dimensions: 700 × 160</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Paste your copied link. Set Width: <span className="text-foreground font-semibold text-foreground">700</span> and Height: <span className="text-foreground font-semibold text-foreground">160</span>.</p>
+                  <p className="font-semibold text-foreground">Set Dimensions: {style === "ledger" ? "480 × 160" : "700 × 160"}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Paste your copied link. Set Width: <span className="font-semibold text-foreground">{style === "ledger" ? "480" : "700"}</span> and Height: <span className="font-semibold text-foreground">160</span>.</p>
                 </div>
               </div>
 
