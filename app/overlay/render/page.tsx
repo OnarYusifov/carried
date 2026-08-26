@@ -115,33 +115,33 @@ function OverlayRenderContent() {
   const rrDiffString = rrDiff > 0 ? `+${rrDiff}` : `${rrDiff}`;
 
   return (
-    <div className="inline-flex items-center gap-5 p-2 font-sans select-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
+    <div className="inline-flex items-center gap-6 p-4 font-sans select-none whitespace-nowrap drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)] min-w-[700px] h-[160px]">
       {badgeUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={badgeUrl}
           alt="Rank Badge"
-          className="size-16 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.2)] shrink-0"
+          className="size-20 object-contain drop-shadow-[0_0_12px_rgba(255,255,255,0.2)] shrink-0"
         />
       ) : (
-        <div className="size-16 rounded-full bg-white/10 flex items-center justify-center text-xs text-white/50">
+        <div className="size-20 rounded-full bg-white/10 flex items-center justify-center text-xs text-white/50 shrink-0">
           Rank
         </div>
       )}
 
-      <div className="flex items-center gap-4">
-        <div className="text-4xl font-extrabold text-white tracking-tight leading-none">
+      <div className="flex items-center gap-5 shrink-0">
+        <div className="text-5xl font-black text-white tracking-tight leading-none whitespace-nowrap shrink-0">
           {currentRR !== null ? `${currentRR} RR` : "-- RR"}
         </div>
 
         {showStart && startingRR !== null && (
           <>
-            <span className="text-white/30 font-semibold text-2xl">|</span>
-            <div className="text-2xl font-semibold text-slate-400 whitespace-nowrap leading-none flex items-center gap-1.5">
+            <span className="text-white/30 font-semibold text-3xl shrink-0">|</span>
+            <div className="text-3xl font-semibold text-slate-300 whitespace-nowrap leading-none flex items-center gap-2 shrink-0">
               <span>Start: {startingRR} RR</span>
               {rrDiff !== 0 && (
                 <span
-                  className={`text-sm px-1.5 py-0.5 rounded font-bold ${
+                  className={`text-base px-2 py-0.5 rounded-md font-bold ${
                     rrDiff > 0 ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-400"
                   }`}
                 >

@@ -5,7 +5,7 @@ import AppHeader from "@/components/AppHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Check, Copy, ExternalLink, Info, Monitor, Radio } from "lucide-react";
 
 export default function OverlayPage() {
@@ -54,42 +54,45 @@ export default function OverlayPage() {
         </p>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12">
         {/* Configurator Column */}
         <div className="lg:col-span-7 space-y-6">
           <Card>
-            <CardHeader className="p-5 sm:p-6 pb-2">
-              <CardTitle className="text-lg font-bold flex items-center gap-2">
+            <CardHeader>
+              <CardTitle className="text-lg font-semibold flex items-center gap-2">
                 <Radio className="size-4 text-primary" /> Overlay Generator
               </CardTitle>
+              <CardDescription>
+                Customize your stream overlay settings and API parameters.
+              </CardDescription>
             </CardHeader>
-            <CardContent className="p-5 sm:p-6 pt-2 space-y-5">
+            <CardContent className="space-y-4">
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="riot-id" className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+                  <Label htmlFor="riot-id" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                     Riot ID (Name#Tag)
                   </Label>
-                  <span className="text-xs text-muted-foreground">Format: Name#Tag</span>
+                  <span className="text-xs text-muted-foreground">Required format: Name#Tag</span>
                 </div>
                 <Input
                   id="riot-id"
-                  placeholder="e.g. yunar#leman"
+                  placeholder="Name#Tag"
                   value={riotId}
                   onChange={(e) => setRiotId(e.target.value)}
                   className="h-12 bg-background/45 px-4 text-base md:text-sm"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="region" className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+                  <Label htmlFor="region" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                     Region
                   </Label>
                   <select
                     id="region"
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    className="h-12 w-full rounded-lg border border-input bg-background/45 px-4 text-sm text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
+                    className="h-12 w-full rounded-lg border border-input bg-background/45 px-4 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     <option value="eu" className="bg-card text-foreground">EU (Europe)</option>
                     <option value="na" className="bg-card text-foreground">NA (North America)</option>
@@ -101,14 +104,14 @@ export default function OverlayPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="interval" className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+                  <Label htmlFor="interval" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                     Refresh Rate
                   </Label>
                   <select
                     id="interval"
                     value={refreshInterval}
                     onChange={(e) => setRefreshInterval(e.target.value)}
-                    className="h-12 w-full rounded-lg border border-input bg-background/45 px-4 text-sm text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 outline-none"
+                    className="h-12 w-full rounded-lg border border-input bg-background/45 px-4 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
                     <option value="15" className="bg-card text-foreground">Every 15s (Default)</option>
                     <option value="30" className="bg-card text-foreground">Every 30s</option>
@@ -119,14 +122,14 @@ export default function OverlayPage() {
 
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="api-key" className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+                  <Label htmlFor="api-key" className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                     HenrikDev API Key
                   </Label>
                   <a
                     href="https://henrikdev.xyz"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-medium"
+                    className="text-xs text-primary hover:underline inline-flex items-center gap-1"
                   >
                     Get free key <ExternalLink className="size-3" />
                   </a>
@@ -144,7 +147,7 @@ export default function OverlayPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
+              <div className="flex items-center gap-3 pt-2">
                 <input
                   type="checkbox"
                   id="show-start"
@@ -161,9 +164,9 @@ export default function OverlayPage() {
 
           {/* Generated OBS Link */}
           <Card>
-            <CardHeader className="p-5 sm:p-6 pb-2">
+            <CardHeader>
               <div className="flex items-center justify-between">
-                <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+                <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                   OBS Browser Source Link
                 </CardTitle>
                 {copied && (
@@ -173,7 +176,7 @@ export default function OverlayPage() {
                 )}
               </div>
             </CardHeader>
-            <CardContent className="p-5 sm:p-6 pt-2">
+            <CardContent>
               <div className="flex items-center gap-2">
                 <Input
                   readOnly
@@ -192,37 +195,39 @@ export default function OverlayPage() {
         {/* Live Preview & Instructions Column */}
         <div className="lg:col-span-5 space-y-6">
           <Card>
-            <CardHeader className="p-5 sm:p-6 pb-2">
-              <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium flex items-center gap-2">
-                <Monitor className="size-3.5" /> OBS Live Preview
+            <CardHeader>
+              <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground flex items-center gap-2">
+                <Monitor className="size-3.5" /> OBS Live Preview (700×160)
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-5 sm:p-6 pt-2">
-              <div className="relative rounded-lg border border-border/40 p-4 bg-black/60 overflow-hidden min-h-[120px] flex items-center justify-center">
-                <iframe
-                  src={generatedUrl}
-                  className="w-full h-[100px] border-0 pointer-events-none relative z-10"
-                  title="Overlay Preview"
-                />
+            <CardContent>
+              <div className="relative rounded-lg border border-border/40 bg-black/70 overflow-hidden h-[150px] flex items-center justify-center">
+                <div className="w-[700px] h-[160px] origin-center scale-[0.48] sm:scale-[0.55] md:scale-[0.6] lg:scale-[0.5] xl:scale-[0.56] shrink-0 flex items-center justify-center">
+                  <iframe
+                    src={generatedUrl}
+                    className="w-[700px] h-[160px] border-0 pointer-events-none"
+                    title="Overlay Preview"
+                  />
+                </div>
               </div>
             </CardContent>
           </Card>
 
           {/* Step-by-Step Setup Guide */}
           <Card>
-            <CardHeader className="p-5 sm:p-6 pb-2">
-              <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground font-medium">
+            <CardHeader>
+              <CardTitle className="text-xs uppercase tracking-[0.06em] text-muted-foreground">
                 Setup Instructions
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-5 sm:p-6 pt-2 space-y-4 text-sm text-muted-foreground">
+            <CardContent className="space-y-4 text-sm text-muted-foreground">
               <div className="flex gap-3 items-start">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">
                   1
                 </span>
                 <div>
                   <p className="font-semibold text-foreground">Add Browser Source in OBS</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">In OBS Studio or Streamlabs, add a new <span className="text-foreground font-medium">Browser</span> source under your Sources panel.</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">In OBS Studio or Streamlabs, add a new <span className="text-foreground font-medium">Browser</span> source under Sources.</p>
                 </div>
               </div>
 
@@ -231,8 +236,8 @@ export default function OverlayPage() {
                   2
                 </span>
                 <div>
-                  <p className="font-semibold text-foreground">Paste URL & Dimensions</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Paste your copied link into the URL field. Set Width: <span className="text-foreground font-medium">420</span> and Height: <span className="text-foreground font-medium">110</span>.</p>
+                  <p className="font-semibold text-foreground">Set Dimensions: 700 × 160</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Paste your copied link. Set Width: <span className="text-foreground font-semibold text-foreground">700</span> and Height: <span className="text-foreground font-semibold text-foreground">160</span>.</p>
                 </div>
               </div>
 
@@ -242,7 +247,7 @@ export default function OverlayPage() {
                 </span>
                 <div>
                   <p className="font-semibold text-foreground">Stream Ready</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">The overlay automatically loads transparently and updates your RR in real time during games.</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">The overlay renders transparently and updates your RR in real time during games.</p>
                 </div>
               </div>
             </CardContent>
