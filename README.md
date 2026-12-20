@@ -1,5 +1,7 @@
 # Carried
 
+[![CI](https://github.com/OnarYusifov/carried/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/OnarYusifov/carried/actions/workflows/ci.yml)
+
 Carried is a match analysis site for VALORANT. You search a Riot ID, and it reviews the current Act one match at a time: how you played, whether you carried or got carried, and how much rank rating you left on the table.
 
 **Live beta: [carried.trayb.az](https://carried.trayb.az)**
@@ -69,6 +71,8 @@ npm run test:replay
 npx tsc --noEmit
 npm run build
 ```
+
+GitHub Actions runs the same four commands on every pull request and every push to `main`.
 
 The variables that the app needs are in [`.env.example`](.env.example). You need your own HenrikDev API key to run a scan.
 
