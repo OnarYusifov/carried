@@ -17,8 +17,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
-# curl is required: the tracker.gg harvester falls back to it when Cloudflare
-# blocks Node's native fetch.
+# curl stays in the image for container health checks and debugging.
 RUN apk add --no-cache curl
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./

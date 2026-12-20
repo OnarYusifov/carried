@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { getCached, setCached, mergeMmr, getMmr, addPlayer, getPlayers, setProfile, type PlayerRegistryMeta } from "./cache";
 import { publicAgentName } from "./agents";
 import { requireHenrikApiKey } from "./henrik-config";
@@ -19,8 +17,6 @@ import type {
   PerformanceState,
 } from "./types";
 
-const execFileP = promisify(execFile);
-
 const HENRIK_BASE = "https://api.henrikdev.xyz/valorant";
 // Henrik quotas are weighted: a single API response can also consume several
 // background Riot requests. We therefore leave room between calls and obey the
@@ -33,13 +29,6 @@ const MIN_QUOTA_PAUSE_MS = 2000;
 // A 10-match page can need one history request plus ten match requests. Keep
 // that much room before starting the next request in an active rate window.
 const MAX_WEIGHTED_RESPONSE_COST = 12;
-const TRACKER = "https://api.tracker.gg/api/v2/valorant/standard/matches/riot";
-const TRACKER_HEADERS: Record<string, string> = {
-  "User-Agent":
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-  Accept: "application/json",
-  Referer: "https://tracker.gg/",
-};
 
 const TIERS: Record<number, string> = {
   3: "Iron 1", 4: "Iron 2", 5: "Iron 3", 6: "Bronze 1", 7: "Bronze 2", 8: "Bronze 3",
@@ -160,76 +149,6 @@ async function henrikGet<T = any>(p: string): Promise<T> {
 
 interface TMatch { id: string; ts: number; season: string; seasonName: string }
 
-/**
- * Fetch a tracker.gg page. Cloudflare fingerprints clients: it blocks Node's
- * native fetch (403) but lets system `curl` through. So we try fetch first,
- * then fall back to spawning curl.
- *
- * PROD NOTE: on serverless (no curl, datacenter IP) both can be blocked. For a
- * public deploy use a TLS-impersonating client (curl-impersonate) or a scraping
- * proxy — or fall back to Henrik's stored-matches (less complete).
- */
-async function fetchTrackerPage(url: string): Promise<any | null> {
-  try {
-    const r = await fetch(url, { headers: TRACKER_HEADERS });
-    if (r.ok) return (await r.json())?.data ?? null;
-  } catch {
-    /* fall through to curl */
-  }
-  try {
-    const args = [
-      "-s", "--max-time", "30",
-      "-H", `User-Agent: ${TRACKER_HEADERS["User-Agent"]}`,
-      "-H", "Accept: application/json",
-      "-H", "Referer: https://tracker.gg/",
-      url,
-    ];
-    const { stdout } = await execFileP("curl", args, { maxBuffer: 32 * 1024 * 1024 });
-    return JSON.parse(stdout)?.data ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function harvestTracker(name: string, tag: string, stopBefore: number): Promise<TMatch[]> {
-  const handle = encodeURIComponent(`${name}#${tag}`);
-  const out: TMatch[] = [];
-  let next: number | undefined;
-  for (let page = 0; page < 60; page++) {
-    const url = new URL(`${TRACKER}/${handle}`);
-    url.searchParams.set("type", "competitive");
-    if (next) url.searchParams.set("next", String(next));
-    let body: any = null;
-    for (let attempt = 1; attempt <= 3 && !body; attempt++) {
-      body = await fetchTrackerPage(url.toString());
-      if (!body) await sleep(1200 * attempt);
-    }
-    if (!body) {
-      if (out.length) break;
-      throw new Error("tracker.gg unreachable (Cloudflare blocked both fetch and curl).");
-    }
-    const matches = body?.matches ?? [];
-    if (!matches.length) break;
-    let oldest = 0;
-    for (const m of matches) {
-      const ts = Date.parse(m.metadata.timestamp) / 1000;
-      oldest = ts;
-      out.push({
-        id: m.attributes.id,
-        ts,
-        season: m.attributes.seasonId,
-        seasonName: m.metadata.seasonName ?? "",
-      });
-    }
-    next = body?.metadata?.next;
-    if (!next) break;
-    if (stopBefore && oldest && oldest < stopBefore) break;
-    await sleep(400);
-  }
-  const seen = new Set<string>();
-  return out.filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
-}
-
 async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise<TMatch[]> {
   const out: TMatch[] = [];
   const seen = new Set<string>();
@@ -282,10 +201,9 @@ async function harvestHenrikPuuidMatches(region: string, puuid: string): Promise
 }
 
 /**
- * Fallback match-ID source: Henrik's stored-matches (official API, reachable
- * from any IP — unlike tracker.gg, which Cloudflare-blocks datacenter IPs).
- * Less complete than tracker, but it works server-side. Season is the short
- * code (e.g. "e11a3").
+ * Fallback match-ID source: Henrik's stored-matches. It is less complete than
+ * the v4 match history, but it still answers when v4 fails. Season is the
+ * short code (e.g. "e11a3").
  */
 async function harvestHenrikStored(
   name: string,
@@ -726,12 +644,8 @@ export async function analyzeProfile(
     if (isRateLimited(error)) throw error;
     const lookback = Number(process.env.ANALYZE_LOOKBACK_DAYS || "120");
     const stop = Date.now() / 1000 - lookback * 86400;
-    try {
-      tmatches = await harvestTracker(name, tag, stop);
-    } catch {
-      step(0, 0, "Henrik v4 unavailable — using fallback match history…");
-      tmatches = await harvestHenrikStored(name, tag, region, stop);
-    }
+    step(0, 0, "Henrik v4 unavailable — using fallback match history…");
+    tmatches = await harvestHenrikStored(name, tag, region, stop);
   }
   if (!tmatches.length) throw new Error("No competitive matches found for that Riot ID.");
   const season = tmatches[0].season;

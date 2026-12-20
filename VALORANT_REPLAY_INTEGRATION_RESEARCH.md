@@ -46,8 +46,7 @@ Important pieces:
 
 External match data currently comes from:
 
-- HenrikDev for account lookup, match detail, stored matches, and MMR history.
-- Tracker.gg for a more complete competitive match-ID history, with a `curl` fallback when Cloudflare blocks Node's `fetch`.
+- HenrikDev for account lookup, match history, match detail, stored matches, and MMR history.
 - Redis for durable RR history and shared immutable match caching.
 
 ### 1.2 Existing beta verdict logic
